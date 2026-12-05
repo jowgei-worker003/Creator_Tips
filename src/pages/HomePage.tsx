@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, ShieldCheck, Smartphone, Globe } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Globe,
+  Lock,
+  MessageCircle,
+  Send,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import { fetchPublicBootstrap } from '../services/api.ts';
-import type { BrandConfig, PublicCreatorSummary } from '../types/index.ts';
+import type { BrandConfig, TelegramPublicDiscoveryDTO } from '../types/index.ts';
 import { DEFAULT_BRAND_CONFIG } from '../config/brand.ts';
-import { ResilientImage } from '../components/ResilientImage.tsx';
 
 interface HomePageProps {
   onNavigate: (path: string) => void;
@@ -11,8 +18,13 @@ interface HomePageProps {
 
 export function HomePage({ onNavigate }: HomePageProps) {
   const [brand, setBrand] = useState<BrandConfig>(DEFAULT_BRAND_CONFIG);
-  const [creators, setCreators] = useState<PublicCreatorSummary[]>([]);
+  const [telegram, setTelegram] = useState<TelegramPublicDiscoveryDTO>({
+    configured: false,
+    botUsername: null,
+    botUrl: null,
+  });
   const [loading, setLoading] = useState(true);
+  const [botPendingNotice, setBotPendingNotice] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -20,7 +32,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
       .then((res) => {
         if (!active) return;
         setBrand(res.brand);
-        setCreators(res.creators);
+        setTelegram(res.telegram);
         document.title = `${res.brand.siteName} — ${res.brand.tagline}`;
       })
       .catch(() => {
@@ -34,11 +46,19 @@ export function HomePage({ onNavigate }: HomePageProps) {
     };
   }, []);
 
+  const handleDiscoverClick = () => {
+    if (telegram.configured && telegram.botUrl) {
+      window.open(telegram.botUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    setBotPendingNotice(true);
+  };
+
   return (
     <div className="flex min-h-screen flex-col bg-[#FAFAF9] text-[#141413]">
-      {/* Strict 3-Zone Top Bar Contract */}
+      {/* Minimal Privacy-First Header — No Public Creator Directory, No Admin Exposure */}
       <header className="sticky top-0 z-30 border-b border-[#ECECE6] bg-[#FAFAF9]/92 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
           <a
             href="/"
             onClick={(e) => {
@@ -50,224 +70,195 @@ export function HomePage({ onNavigate }: HomePageProps) {
             {brand.siteName}
           </a>
 
-          <nav
-            aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-[#57534E]"
-          >
+          <div className="flex items-center gap-3 sm:gap-5">
             <a
-              href="#how-it-works"
-              className="hover:text-[#141413] transition-colors whitespace-nowrap shrink-0"
+              href="/policy"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/policy');
+              }}
+              className="hidden sm:inline-block text-xs font-medium text-[#57534E] hover:text-[#141413] whitespace-nowrap"
             >
-              How it works
+              Contribution Policy
             </a>
-            <a
-              href="#creator-links"
-              className="hover:text-[#141413] transition-colors whitespace-nowrap shrink-0"
-            >
-              Live pages
-            </a>
-            <a
-              href="#security"
-              className="hover:text-[#141413] transition-colors whitespace-nowrap shrink-0"
-            >
-              Settlement
-            </a>
-          </nav>
-
-          <div className="flex items-center shrink-0">
             <button
               type="button"
-              onClick={() => onNavigate('/admin')}
-              className="min-h-[40px] rounded-xl bg-[#1B4332] px-4 text-xs sm:text-sm font-medium text-white transition-colors hover:bg-[#143326] whitespace-nowrap shrink-0"
+              onClick={handleDiscoverClick}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 text-xs sm:text-sm font-medium text-white transition-colors hover:bg-[#143326] whitespace-nowrap shrink-0"
             >
-              Admin Console
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Discover on Telegram</span>
             </button>
           </div>
         </div>
       </header>
 
       <main className="flex-1">
-        {/* Editorial Hero */}
-        <section className="mx-auto max-w-6xl px-4 pb-14 pt-12 sm:px-6 sm:pt-20">
-          <div className="grid items-stretch gap-10 lg:grid-cols-12">
-            <div className="flex flex-col justify-center space-y-6 lg:col-span-7">
-              <p className="text-xs font-medium text-[#57534E]">
-                {brand.domain} · Direct creator appreciation
-              </p>
+        {/* Focused Editorial Hero */}
+        <section className="mx-auto max-w-5xl px-4 pb-16 pt-14 sm:px-6 sm:pt-24">
+          <div className="grid items-center gap-10 lg:grid-cols-12">
+            <div className="space-y-6 lg:col-span-7">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#E5E5E0] bg-white px-3.5 py-1 text-xs font-medium text-[#57534E]">
+                <Lock className="h-3.5 w-3.5 text-[#1B4332]" aria-hidden="true" />
+                <span>{brand.domain} · Direct Creator Appreciation</span>
+              </div>
+
               <h1 className="font-display text-4xl sm:text-5xl font-medium leading-[1.1] tracking-tight text-[#141413]">
-                Warm, effortless appreciation links for every creator you manage.
+                Thoughtful appreciation for your favorite creators, shared privately.
               </h1>
+
               <p className="max-w-xl text-base leading-relaxed text-[#57534E]">
-                Each creator receives an individual mobile-first page built for instant sharing on Telegram and social channels — backed by one centralized Paystack merchant account, server-verified receipts, and role-based team access.
+                {brand.siteName} gives each verified creator a personal appreciation page shared directly with their supporters. Explore active creators through our official Telegram bot or open a creator link you received directly.
               </p>
+
               <div className="flex flex-wrap items-center gap-3 pt-2">
-                {creators[0] && (
+                {telegram.configured && telegram.botUrl ? (
+                  <a
+                    href={telegram.botUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="discover-telegram-cta"
+                    className="inline-flex min-h-[50px] items-center gap-2.5 rounded-xl bg-[#1B4332] px-6 text-sm sm:text-base font-semibold text-white transition-all hover:bg-[#143326] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4332] focus-visible:ring-offset-2"
+                  >
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                    <span>Discover Creators on Telegram</span>
+                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                  </a>
+                ) : (
                   <button
                     type="button"
-                    onClick={() => onNavigate(`/${creators[0].slug}`)}
-                    className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#1B4332] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#143326]"
+                    disabled={loading}
+                    onClick={handleDiscoverClick}
+                    data-testid="discover-telegram-cta"
+                    className="inline-flex min-h-[50px] items-center gap-2.5 rounded-xl bg-[#1B4332] px-6 text-sm sm:text-base font-semibold text-white transition-all hover:bg-[#143326] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4332] focus-visible:ring-offset-2"
                   >
-                    Open {creators[0].name}&apos;s Page
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                    <span>Discover Creators on Telegram</span>
                     <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/admin')}
-                  className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[#E5E5E0] bg-white px-6 text-sm font-medium text-[#141413] transition-colors hover:bg-[#F4F4F2]"
-                >
-                  Manage Platform
-                </button>
-              </div>
-            </div>
 
-            <div className="lg:col-span-5">
-              {creators[0]?.primaryImage ? (
-                <div className="relative h-full min-h-[340px] overflow-hidden rounded-2xl border border-[#E5E5E0] bg-white">
-                  <ResilientImage
-                    src={creators[0].primaryImage.url}
-                    alt={creators[0].primaryImage.altText || creators[0].name}
-                    fallbackLabel={creators[0].name}
-                    loading="eager"
-                    className="h-full w-full"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-5 text-white">
-                    <p className="font-mono-tabular text-xs text-white/80">
-                      {brand.domain}/{creators[0].slug}
-                    </p>
-                    <p className="font-display text-xl font-medium">
-                      {creators[0].name}
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex h-full min-h-[320px] items-center justify-center rounded-2xl border border-[#E5E5E0] bg-[#F4F4F2] p-8 text-sm text-[#57534E]">
-                  {brand.siteName}
+                <a
+                  href="/policy"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/policy');
+                  }}
+                  className="inline-flex min-h-[50px] items-center rounded-xl border border-[#E5E5E0] bg-white px-5 text-sm font-medium text-[#141413] transition-colors hover:bg-[#F4F4F2]"
+                >
+                  Contribution &amp; Refund Policy
+                </a>
+              </div>
+
+              {botPendingNotice && !telegram.configured && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-[#D97706]/30 bg-[#FFFBEB] px-4 py-3 text-xs leading-relaxed text-[#92400E]"
+                >
+                  The official {brand.siteName} Telegram discovery bot is currently being connected. If you received a direct creator link (such as{' '}
+                  <span className="font-mono-tabular">{brand.domain}/creator-name</span>), open that link directly in your browser.
                 </div>
               )}
             </div>
+
+            {/* Clean Visual Summary Card (No Creator Directory Exposed) */}
+            <div className="lg:col-span-5">
+              <div className="rounded-2xl border border-[#E5E5E0] bg-white p-6 sm:p-7 space-y-5 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F4F8F5] text-[#1B4332]">
+                    <MessageCircle className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 className="font-display text-lg font-medium text-[#141413]">
+                      Private Creator Discovery
+                    </h2>
+                    <p className="text-xs text-[#57534E]">
+                      Via official Telegram bot or direct creator link
+                    </p>
+                  </div>
+                </div>
+
+                <ol className="space-y-3.5 border-t border-[#F0EFEA] pt-4 text-sm text-[#44403C]">
+                  <li className="flex items-start gap-3">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1B4332] font-mono-tabular text-xs font-semibold text-white">
+                      1
+                    </span>
+                    <span>
+                      Tap <strong>Discover Creators on Telegram</strong> to browse available creators inside our official bot.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1B4332] font-mono-tabular text-xs font-semibold text-white">
+                      2
+                    </span>
+                    <span>
+                      Open a creator&apos;s dedicated appreciation link directly—no account or registration needed.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1B4332] font-mono-tabular text-xs font-semibold text-white">
+                      3
+                    </span>
+                    <span>
+                      Send a voluntary contribution securely with Card, M-Pesa, or Bank with instant server-verified confirmation.
+                    </span>
+                  </li>
+                </ol>
+              </div>
+            </div>
           </div>
         </section>
 
-        {/* Individual Creator Pages Preview Strip */}
-        <section
-          id="creator-links"
-          className="border-y border-[#ECECE6] bg-white py-14"
-        >
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-8">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div className="space-y-1.5">
-                <h2 className="font-display text-2xl sm:text-3xl font-medium text-[#141413]">
-                  Individual Creator Pages
-                </h2>
-                <p className="max-w-xl text-sm text-[#57534E]">
-                  When a visitor opens a creator&apos;s personal link directly, they see only that creator&apos;s dedicated appreciation page — never a public directory.
+        {/* Trust Pillars */}
+        <section className="border-t border-[#ECECE6] bg-white py-14">
+          <div className="mx-auto max-w-5xl px-4 sm:px-6">
+            <div className="grid gap-8 md:grid-cols-3">
+              <div className="space-y-2.5">
+                <Sparkles className="h-5 w-5 text-[#1B4332]" aria-hidden="true" />
+                <h3 className="font-display text-lg font-medium text-[#141413]">
+                  Direct Links, Zero Clutter
+                </h3>
+                <p className="text-sm leading-relaxed text-[#57534E]">
+                  No public browsing directory or visitor sign-up walls. Supporters see only the creator whose link they opened.
                 </p>
               </div>
-            </div>
-
-            {loading ? (
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {[1, 2, 3].map((n) => (
-                  <div
-                    key={n}
-                    className="h-72 animate-pulse rounded-2xl border border-[#E5E5E0] bg-[#F4F4F2]"
-                  />
-                ))}
+              <div className="space-y-2.5">
+                <Globe className="h-5 w-5 text-[#1B4332]" aria-hidden="true" />
+                <h3 className="font-display text-lg font-medium text-[#141413]">
+                  Multi-Currency Checkout
+                </h3>
+                <p className="text-sm leading-relaxed text-[#57534E]">
+                  Supports Card, M-Pesa, and Bank payments across KES, USD, GBP, and EUR with clear currency display.
+                </p>
               </div>
-            ) : (
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {creators.map((creator) => (
-                  <a
-                    key={creator.id}
-                    href={`/${creator.slug}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onNavigate(`/${creator.slug}`);
-                    }}
-                    className="group flex flex-col overflow-hidden rounded-2xl border border-[#E5E5E0] bg-[#FAFAF9] transition-colors hover:border-[#C6C4BC] hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4332]"
-                  >
-                    <ResilientImage
-                      src={creator.primaryImage?.url}
-                      alt={creator.primaryImage?.altText || creator.name}
-                      fallbackLabel={creator.name}
-                      className="aspect-[4/3] w-full"
-                    />
-                    <div className="flex flex-1 flex-col justify-between p-5 space-y-3">
-                      <div className="space-y-1">
-                        <p className="font-mono-tabular text-xs text-[#57534E]">
-                          /{creator.slug}
-                        </p>
-                        <h3 className="font-display text-xl font-medium text-[#141413]">
-                          {creator.name}
-                        </h3>
-                        <p className="line-clamp-2 text-sm text-[#57534E]">
-                          {creator.shortIntro}
-                        </p>
-                      </div>
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1B4332] group-hover:underline underline-offset-4">
-                        Visit appreciation page
-                        <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </span>
-                    </div>
-                  </a>
-                ))}
+              <div className="space-y-2.5">
+                <ShieldCheck className="h-5 w-5 text-[#1B4332]" aria-hidden="true" />
+                <h3 className="font-display text-lg font-medium text-[#141413]">
+                  Server-Verified Receipts
+                </h3>
+                <p className="text-sm leading-relaxed text-[#57534E]">
+                  Every payment is verified independently with the payment processor and signed webhooks before confirmation.
+                </p>
               </div>
-            )}
-          </div>
-        </section>
-
-        {/* Architecture Pillars */}
-        <section
-          id="how-it-works"
-          className="mx-auto max-w-6xl px-4 py-14 sm:px-6"
-        >
-          <div id="security" className="grid gap-8 md:grid-cols-3">
-            <div className="space-y-2.5">
-              <Smartphone className="h-5 w-5 text-[#1B4332]" aria-hidden="true" />
-              <h3 className="font-display text-lg font-medium text-[#141413]">
-                Built for Android &amp; Telegram
-              </h3>
-              <p className="text-sm leading-relaxed text-[#57534E]">
-                Fast initial paint, creator-specific Open Graph preview cards for Telegram chats, and immediate above-the-fold tipping with zero distractions.
-              </p>
-            </div>
-            <div className="space-y-2.5">
-              <Globe className="h-5 w-5 text-[#1B4332]" aria-hidden="true" />
-              <h3 className="font-display text-lg font-medium text-[#141413]">
-                Dynamic Multi-Currency
-              </h3>
-              <p className="text-sm leading-relaxed text-[#57534E]">
-                ISO 4217 currency precision with KES, USD, GBP, EUR, and configurable provider capabilities — transparent between fan currency and merchant settlement.
-              </p>
-            </div>
-            <div className="space-y-2.5">
-              <ShieldCheck className="h-5 w-5 text-[#1B4332]" aria-hidden="true" />
-              <h3 className="font-display text-lg font-medium text-[#141413]">
-                Central Settlement &amp; RBAC
-              </h3>
-              <p className="text-sm leading-relaxed text-[#57534E]">
-                Every transaction is verified server-side via Paystack API and HMAC-SHA512 webhooks, attributed per creator for reporting while settled centrally by the owner.
-              </p>
             </div>
           </div>
         </section>
       </main>
 
       <footer className="border-t border-[#ECECE6] bg-white py-6">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 text-xs text-[#78716C] sm:px-6">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 text-xs text-[#78716C] sm:px-6">
           <span>
             {brand.siteName} · {brand.domain} · {brand.contactEmail}
           </span>
           <a
-            href="/admin"
+            href="/policy"
             onClick={(e) => {
               e.preventDefault();
-              onNavigate('/admin');
+              onNavigate('/policy');
             }}
             className="font-medium text-[#57534E] hover:text-[#141413]"
           >
-            Owner &amp; Staff Console
+            Contribution &amp; Refund Policy
           </a>
         </div>
       </footer>

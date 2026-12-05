@@ -24,6 +24,8 @@ export const RESERVED_SLUGS = new Set([
   'assets',
   'static',
   'public',
+  'policy',
+  'refund-policy',
   'health',
   'settings',
   'staff',
@@ -104,6 +106,60 @@ export function validateImageUploadInput(params: {
     };
   }
   return { valid: true };
+}
+
+/**
+ * Verifies actual file magic bytes against the declared MIME type so renamed
+ * non-image files (e.g., HTML/SVG/executables) are rejected before upload.
+ */
+export function validateImageMagicBytes(
+  buffer: Uint8Array,
+  mimeType: string
+): { valid: boolean; error?: string } {
+  const lower = mimeType.toLowerCase();
+  if (buffer.length < 12) {
+    return { valid: false, error: 'Image file is empty or corrupted.' };
+  }
+
+  if (lower === 'image/jpeg') {
+    const isJpeg = buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    return isJpeg
+      ? { valid: true }
+      : { valid: false, error: 'File contents do not match a valid JPEG image.' };
+  }
+
+  if (lower === 'image/png') {
+    const isPng =
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47 &&
+      buffer[4] === 0x0d &&
+      buffer[5] === 0x0a &&
+      buffer[6] === 0x1a &&
+      buffer[7] === 0x0a;
+    return isPng
+      ? { valid: true }
+      : { valid: false, error: 'File contents do not match a valid PNG image.' };
+  }
+
+  if (lower === 'image/webp') {
+    const isRiff =
+      buffer[0] === 0x52 &&
+      buffer[1] === 0x49 &&
+      buffer[2] === 0x46 &&
+      buffer[3] === 0x46;
+    const isWebp =
+      buffer[8] === 0x57 &&
+      buffer[9] === 0x45 &&
+      buffer[10] === 0x42 &&
+      buffer[11] === 0x50;
+    return isRiff && isWebp
+      ? { valid: true }
+      : { valid: false, error: 'File contents do not match a valid WebP image.' };
+  }
+
+  return { valid: false, error: 'Only JPEG, PNG, and WebP images are supported.' };
 }
 
 const URL_PATTERN = /(https?:\/\/|www\.|t\.me\/|bit\.ly\/|tinyurl\.com\/|[a-z0-9-]+\.(com|net|org|io|xyz|ru|cn|tk)\b)/i;

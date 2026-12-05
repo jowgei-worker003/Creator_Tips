@@ -4,6 +4,7 @@ import { HomePage } from './pages/HomePage.tsx';
 import { CreatorPublicPage } from './pages/CreatorPublicPage.tsx';
 import { AdminConsolePage } from './pages/AdminConsolePage.tsx';
 import { PaymentCallbackPage } from './pages/PaymentCallbackPage.tsx';
+import { PolicyPage } from './pages/PolicyPage.tsx';
 
 function getCurrentPath(): string {
   return window.location.pathname.replace(/\/+$/, '') || '/';
@@ -37,6 +38,10 @@ function AppRouter() {
 
   if (pathname === '/payment/callback') {
     return <PaymentCallbackPage onNavigate={navigate} />;
+  }
+
+  if (pathname === '/policy' || pathname === '/refund-policy') {
+    return <PolicyPage onNavigate={navigate} />;
   }
 
   // Dynamic individual creator page: domain.com/:slug (e.g. /sarah, /sierra, /amara)

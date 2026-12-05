@@ -296,6 +296,13 @@ export const tipTransactions = pgTable(
     verificationSource: text('verification_source').notNull().default('none'), // 'none' | 'paystack_verify' | 'paystack_webhook' | 'paypal_capture' | 'paypal_verify' | 'paypal_webhook' | 'paypal_hosted_webhook' | 'paypal_hosted_capture_verify'
     attributionMode: text('attribution_mode').notNull().default('direct_api'), // 'direct_api' | 'creator_dedicated_button' | 'shared_hosted_button' | 'unattributed_hosted_capture'
     recoveryFromReference: text('recovery_from_reference'),
+    acknowledgementAccepted: boolean('acknowledgement_accepted')
+      .notNull()
+      .default(false),
+    acknowledgementAcceptedAt: timestamp('acknowledgement_accepted_at'),
+    acknowledgementPolicyVersion: text('acknowledgement_policy_version')
+      .notNull()
+      .default(''),
     verifiedAt: timestamp('verified_at'),
     completedAt: timestamp('completed_at'),
     isFlagged: boolean('is_flagged').notNull().default(false),

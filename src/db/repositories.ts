@@ -125,7 +125,16 @@ export async function updateBrandSettings(
   }
 }
 
-export async function getPublicCreatorsPreview() {
+export async function listPublishedCreatorsForBot(): Promise<
+  Array<{
+    id: number;
+    name: string;
+    slug: string;
+    shortIntro: string;
+    bio: string;
+    images: Array<{ url: string; altText: string; isPrimary: boolean }>;
+  }>
+> {
   try {
     const creators = await db
       .select()
@@ -136,26 +145,77 @@ export async function getPublicCreatorsPreview() {
           isNull(creatorProfiles.deletedAt)
         )
       )
-      .orderBy(asc(creatorProfiles.id));
+      .orderBy(asc(creatorProfiles.name), asc(creatorProfiles.id));
 
-    const results = [];
-    for (const c of creators) {
-      const images = await db
-        .select()
-        .from(creatorImages)
-        .where(eq(creatorImages.creatorId, c.id))
-        .orderBy(desc(creatorImages.isPrimary), asc(creatorImages.displayOrder));
-      results.push({
-        id: c.id,
-        name: c.name,
-        slug: c.slug,
-        shortIntro: c.shortIntro,
-        primaryImage: images[0] || null,
+    if (creators.length === 0) return [];
+
+    const allImages = await db
+      .select()
+      .from(creatorImages)
+      .orderBy(desc(creatorImages.isPrimary), asc(creatorImages.displayOrder));
+
+    const imagesByCreator = new Map<
+      number,
+      Array<{ url: string; altText: string; isPrimary: boolean }>
+    >();
+    for (const img of allImages) {
+      const list = imagesByCreator.get(img.creatorId) || [];
+      list.push({
+        url: img.url,
+        altText: img.altText,
+        isPrimary: img.isPrimary,
       });
+      imagesByCreator.set(img.creatorId, list);
     }
-    return results;
+
+    return creators.map((c) => ({
+      id: c.id,
+      name: c.name,
+      slug: c.slug,
+      shortIntro: c.shortIntro,
+      bio: c.bio,
+      images: imagesByCreator.get(c.id) || [],
+    }));
   } catch (err) {
-    throw wrapDbError('loading public creator summaries', err);
+    throw wrapDbError('loading published creators for Telegram bot', err);
+  }
+}
+
+export async function getPublishedCreatorForBotBySlug(slug: string) {
+  try {
+    const cleanSlug = slug.trim().toLowerCase();
+    const [creator] = await db
+      .select()
+      .from(creatorProfiles)
+      .where(
+        and(
+          eq(creatorProfiles.slug, cleanSlug),
+          eq(creatorProfiles.status, 'active'),
+          isNull(creatorProfiles.deletedAt)
+        )
+      );
+    if (!creator) return null;
+
+    const images = await db
+      .select()
+      .from(creatorImages)
+      .where(eq(creatorImages.creatorId, creator.id))
+      .orderBy(desc(creatorImages.isPrimary), asc(creatorImages.displayOrder));
+
+    return {
+      id: creator.id,
+      name: creator.name,
+      slug: creator.slug,
+      shortIntro: creator.shortIntro,
+      bio: creator.bio,
+      images: images.map((img) => ({
+        url: img.url,
+        altText: img.altText,
+        isPrimary: img.isPrimary,
+      })),
+    };
+  } catch (err) {
+    throw wrapDbError('loading Telegram creator profile', err);
   }
 }
 
@@ -169,7 +229,7 @@ export async function getPublicCreatorBySlug(slug: string) {
         and(eq(creatorProfiles.slug, cleanSlug), isNull(creatorProfiles.deletedAt))
       );
 
-    if (!creator) return null;
+    if (!creator || creator.status === 'archived') return null;
 
     // Strictly query ONLY this creator's images
     const images = await db
@@ -213,6 +273,17 @@ export async function getPublicCreatorBySlug(slug: string) {
       .slice()
       .sort((a, b) => (providerRank[a.code] ?? 99) - (providerRank[b.code] ?? 99))
       .map((p) => {
+        const isPayPalProvider = p.code === 'paypal' || p.code === 'paypal_hosted';
+        const envPaused =
+          isPayPalProvider && process.env.PAYPAL_TEMPORARILY_PAUSED === 'true';
+        const dbPaused = Boolean(p.publicConfigJson?.temporarilyUnavailable);
+        const temporarilyUnavailable = envPaused || dbPaused;
+        const unavailableReason = temporarilyUnavailable
+          ? (typeof p.publicConfigJson?.unavailableReason === 'string' &&
+              p.publicConfigJson.unavailableReason.trim()) ||
+            'PayPal checkout is temporarily unavailable while verification is being completed. Please use Card, M-Pesa & Bank (Paystack).'
+          : undefined;
+
         if (p.code === 'paypal_hosted') {
           const hostedConfig = resolveCreatorHostedPayPalConfig({
             platformConfig: (p.publicConfigJson || {}) as Partial<PlatformPayPalHostedConfig>,
@@ -226,6 +297,8 @@ export async function getPublicCreatorBySlug(slug: string) {
             verificationModel:
               (p.publicConfigJson?.verificationModel as string) || 'webhook_and_capture_verify',
             channels: (p.publicConfigJson?.channels as string[]) || ['paypal', 'card'],
+            temporarilyUnavailable,
+            unavailableReason,
             hostedConfig,
           };
         }
@@ -236,6 +309,8 @@ export async function getPublicCreatorBySlug(slug: string) {
           verificationModel:
             (p.publicConfigJson?.verificationModel as string) || 'server_api_and_webhook',
           channels: (p.publicConfigJson?.channels as string[]) || [],
+          temporarilyUnavailable,
+          unavailableReason,
         };
       })
       .filter((p) => (p.code === 'paypal_hosted' ? Boolean(p.hostedConfig?.available) : true));
@@ -703,6 +778,9 @@ function mapTransactionRowToDTO(
       supporterName: tx.supporterName,
       providerPayerName: tx.providerPayerName,
     }),
+    acknowledgementAcceptedAt: tx.acknowledgementAcceptedAt
+      ? tx.acknowledgementAcceptedAt.toISOString()
+      : null,
     verifiedAt: tx.verifiedAt ? tx.verifiedAt.toISOString() : null,
     completedAt: tx.completedAt ? tx.completedAt.toISOString() : null,
     flaggedAt: tx.flaggedAt ? tx.flaggedAt.toISOString() : null,
@@ -958,7 +1036,7 @@ export async function getCreatorAnalyticsById(creatorId: number) {
       .select()
       .from(creatorProfiles)
       .where(eq(creatorProfiles.id, creatorId));
-    if (!creator) return null;
+    if (!creator || creator.status === 'archived') return null;
 
     const [images, txRows] = await Promise.all([
       getCreatorImages(creatorId),

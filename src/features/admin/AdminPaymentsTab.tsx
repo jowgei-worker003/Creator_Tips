@@ -50,6 +50,14 @@ interface DeploymentDiagnostics {
   targetPayPalWebhookUrl: string;
   currentPaystackWebhookUrl: string;
   currentPayPalWebhookUrl: string;
+  telegram?: {
+    tokenPresent: boolean;
+    webhookSecretPresent: boolean;
+    botUsername: string | null;
+    botUrl: string | null;
+    webhookUrl: string;
+    operational: boolean;
+  };
 }
 
 interface HostedFormState {
@@ -83,6 +91,7 @@ export function AdminPaymentsTab({ api }: AdminPaymentsTabProps) {
   });
   const [savingHosted, setSavingHosted] = useState(false);
   const [uploadingQr, setUploadingQr] = useState(false);
+  const [registeringTg, setRegisteringTg] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -467,17 +476,49 @@ export function AdminPaymentsTab({ api }: AdminPaymentsTabProps) {
                 </p>
               </div>
 
-              <button
-                type="button"
-                disabled={checkingHealth === 'paypal'}
-                onClick={() => void handleHealthCheck('paypal')}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#E5E5E0] bg-white px-4 text-xs font-semibold text-[#141413] hover:bg-[#F4F4F2]"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${checkingHealth === 'paypal' ? 'animate-spin' : ''}`}
-                />
-                Test PayPal API Connection
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={checkingHealth === 'paypal'}
+                  onClick={() => void handleHealthCheck('paypal')}
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#E5E5E0] bg-white px-4 text-xs font-semibold text-[#141413] hover:bg-[#F4F4F2]"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${checkingHealth === 'paypal' ? 'animate-spin' : ''}`}
+                  />
+                  Test PayPal API Connection
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const currentlyPaused = Boolean(
+                      paypal.publicConfigJson?.temporarilyUnavailable
+                    );
+                    try {
+                      await api.updateProvider('paypal', {
+                        temporarilyUnavailable: !currentlyPaused,
+                      });
+                      setNotice(
+                        !currentlyPaused
+                          ? 'PayPal marked temporarily unavailable for supporters while retaining configuration.'
+                          : 'PayPal supporter checkout restored.'
+                      );
+                      await load();
+                    } catch (err) {
+                      setError((err as Error).message);
+                    }
+                  }}
+                  className={`inline-flex min-h-[40px] items-center rounded-xl border px-3.5 text-xs font-semibold ${
+                    paypal.publicConfigJson?.temporarilyUnavailable
+                      ? 'border-[#D97706]/35 bg-[#FFFBEB] text-[#92400E]'
+                      : 'border-[#E5E5E0] bg-white text-[#57534E] hover:bg-[#F4F4F2]'
+                  }`}
+                >
+                  {paypal.publicConfigJson?.temporarilyUnavailable
+                    ? 'Paused for Supporters (Click to Resume)'
+                    : 'Pause Supporter Checkout'}
+                </button>
+              </div>
             </section>
           )}
         </div>
@@ -878,19 +919,19 @@ export function AdminPaymentsTab({ api }: AdminPaymentsTabProps) {
                 Creator Photo Storage (Supabase Storage)
               </h2>
               <p className="text-xs text-[#57534E]">
-                Server-side media storage for creator profile, gallery photos, and PayPal QR codes. Uses built-in persistent local storage automatically when unset.
+                Required persistent media storage for creator profile, gallery photos, and PayPal QR codes (`creator-images` bucket). Uploads fail explicitly if Supabase is missing rather than saving to temporary container disk.
               </p>
             </div>
             <span
               className={`inline-flex min-h-[30px] items-center rounded-lg px-3 text-xs font-semibold ${
                 secretStatus.supabaseStorageConfigured
                   ? 'bg-[#1B4332]/10 text-[#1B4332]'
-                  : 'border border-[#E5E5E0] text-[#57534E]'
+                  : 'border border-[#DC2626]/30 bg-[#FEF2F2] text-[#991B1B]'
               }`}
             >
               {secretStatus.supabaseStorageConfigured
                 ? 'Supabase Active'
-                : 'Built-in Storage Active'}
+                : 'Supabase Configuration Required'}
             </span>
           </div>
 
@@ -940,6 +981,81 @@ export function AdminPaymentsTab({ api }: AdminPaymentsTabProps) {
               className={`h-3.5 w-3.5 ${checkingHealth === 'supabase' ? 'animate-spin' : ''}`}
             />
             Test Supabase Storage Connection
+          </button>
+        </section>
+      )}
+
+      {/* Telegram Discovery Bot Readiness Card */}
+      {diagnostics?.telegram && (
+        <section className="rounded-xl border border-[#E5E5E0] bg-white p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display text-lg font-medium text-[#141413]">
+                Telegram Creator Discovery Bot
+              </h2>
+              <p className="text-xs text-[#57534E]">
+                Central webhook bot allowing supporters on gratilo.co.ke to browse active creators and open their appreciation links.
+              </p>
+            </div>
+            <span
+              className={`inline-flex min-h-[30px] items-center rounded-lg px-3 text-xs font-semibold ${
+                diagnostics.telegram.operational
+                  ? 'bg-[#1B4332]/10 text-[#1B4332]'
+                  : 'border border-[#E5E5E0] text-[#92400E]'
+              }`}
+            >
+              {diagnostics.telegram.operational ? 'Configured' : 'Awaiting Bot Credentials'}
+            </span>
+          </div>
+
+          <dl className="divide-y divide-[#F0EFEA] rounded-xl bg-[#FAFAF9] px-4 py-1 text-xs">
+            <div className="flex items-center justify-between py-2.5">
+              <dt className="font-mono-tabular text-[#57534E]">TELEGRAM_BOT_TOKEN</dt>
+              <dd className={diagnostics.telegram.tokenPresent ? 'font-medium text-[#166534]' : 'font-medium text-[#92400E]'}>
+                {diagnostics.telegram.tokenPresent ? 'Configured on server' : 'Not set'}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between py-2.5">
+              <dt className="font-mono-tabular text-[#57534E]">TELEGRAM_WEBHOOK_SECRET</dt>
+              <dd className={diagnostics.telegram.webhookSecretPresent ? 'font-medium text-[#166534]' : 'font-medium text-[#92400E]'}>
+                {diagnostics.telegram.webhookSecretPresent ? 'Configured on server' : 'Not set'}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between py-2.5">
+              <dt className="font-mono-tabular text-[#57534E]">TELEGRAM_BOT_USERNAME</dt>
+              <dd className="font-mono-tabular font-medium text-[#141413]">
+                {diagnostics.telegram.botUsername ? `@${diagnostics.telegram.botUsername}` : 'Not set'}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-3">
+              <dt className="text-[#57534E]">Webhook URL</dt>
+              <dd className="font-mono-tabular text-[11px] text-[#141413] truncate">
+                {diagnostics.telegram.webhookUrl}
+              </dd>
+            </div>
+          </dl>
+
+          <button
+            type="button"
+            disabled={registeringTg || !diagnostics.telegram.tokenPresent || !diagnostics.telegram.webhookSecretPresent}
+            onClick={async () => {
+              setRegisteringTg(true);
+              setError(null);
+              setNotice(null);
+              try {
+                const res = await api.registerTelegramWebhook();
+                setNotice(res.description || 'Telegram webhook registered successfully.');
+                await load();
+              } catch (err) {
+                setError((err as Error).message);
+              } finally {
+                setRegisteringTg(false);
+              }
+            }}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#E5E5E0] bg-white px-4 text-xs font-semibold text-[#141413] hover:bg-[#F4F4F2] disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${registeringTg ? 'animate-spin' : ''}`} />
+            {registeringTg ? 'Registering Telegram Webhook...' : 'Register Telegram Webhook'}
           </button>
         </section>
       )}

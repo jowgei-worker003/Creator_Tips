@@ -26,6 +26,7 @@ interface PayPalHostedCheckoutPanelProps {
   selectedAmountMajor: number;
   selectedCurrencyCode: string;
   submittingIntent: boolean;
+  acknowledgementAccepted: boolean;
   trackedReference: string | null;
   onCreateTrackedIntent: () => Promise<void>;
   onSwitchToCustomPayPal?: () => void;
@@ -92,6 +93,7 @@ export function PayPalHostedCheckoutPanel({
   selectedAmountMajor,
   selectedCurrencyCode,
   submittingIntent,
+  acknowledgementAccepted,
   trackedReference,
   onCreateTrackedIntent,
   onSwitchToCustomPayPal,
@@ -262,7 +264,13 @@ export function PayPalHostedCheckoutPanel({
       )}
 
       {/* Official PayPal Hosted Button Embed Container */}
-      <div className="rounded-xl border border-[#E5E5E0] bg-white p-3.5 sm:p-4 space-y-2.5">
+      <div className="relative rounded-xl border border-[#E5E5E0] bg-white p-3.5 sm:p-4 space-y-2.5">
+        {!acknowledgementAccepted && (
+          <div className="rounded-lg border border-[#D97706]/30 bg-[#FFFBEB] px-3 py-2 text-xs font-medium text-[#92400E]">
+            Please check the contribution acknowledgement box above to unlock PayPal Hosted Checkout.
+          </div>
+        )}
+        <div className={!acknowledgementAccepted ? 'pointer-events-none opacity-45 select-none' : ''}>
         {sdkState === 'loading' && (
           <div className="flex min-h-[52px] items-center justify-center rounded-lg bg-[#FAFAF9] px-3 text-xs text-[#57534E]">
             Loading official PayPal Hosted Checkout button...
@@ -299,15 +307,17 @@ export function PayPalHostedCheckoutPanel({
           {hostedConfig.qrCodeImageUrl && (
             <button
               type="button"
+              disabled={!acknowledgementAccepted}
               onClick={() => setShowQr((v) => !v)}
               aria-expanded={showQr}
               data-testid="paypal-hosted-qr-toggle"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#E5E5E0] bg-[#FAFAF9] px-4 text-xs sm:text-sm font-medium text-[#141413] hover:bg-[#F0EFEA]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#E5E5E0] bg-[#FAFAF9] px-4 text-xs sm:text-sm font-medium text-[#141413] hover:bg-[#F0EFEA] disabled:opacity-50"
             >
               <QrCode className="h-4 w-4 text-[#1B4332]" aria-hidden="true" />
               <span>{showQr ? 'Hide QR Code' : 'Pay via QR Code'}</span>
             </button>
           )}
+        </div>
         </div>
       </div>
 
@@ -382,10 +392,10 @@ export function PayPalHostedCheckoutPanel({
             </p>
             <button
               type="button"
-              disabled={submittingIntent}
+              disabled={submittingIntent || !acknowledgementAccepted}
               onClick={() => void onCreateTrackedIntent()}
               data-testid="paypal-hosted-track-btn"
-              className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-lg bg-[#1B4332] px-3.5 text-xs font-semibold text-white hover:bg-[#143326] disabled:opacity-55"
+              className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-lg bg-[#1B4332] px-3.5 text-xs font-semibold text-white hover:bg-[#143326] disabled:cursor-not-allowed disabled:opacity-55"
             >
               {submittingIntent ? 'Creating reference...' : 'Save note & get reference'}
             </button>
