@@ -109,6 +109,11 @@ export function AdminCreatorsTab({
   const [editingCreator, setEditingCreator] = useState<AdminCreatorDTO | null>(null);
   const [form, setForm] = useState<CreatorFormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [slugCheck, setSlugCheck] = useState<{
+    checking: boolean;
+    available: boolean | null;
+    reason?: string;
+  }>({ checking: false, available: null });
 
   // Image Manager Modal
   const [imageModalCreator, setImageModalCreator] = useState<AdminCreatorDTO | null>(null);
@@ -164,6 +169,39 @@ export function AdminCreatorsTab({
   useEffect(() => {
     void loadCreators();
   }, [loadCreators]);
+
+  useEffect(() => {
+    if (!editorOpen) {
+      setSlugCheck({ checking: false, available: null });
+      return;
+    }
+    const clean = normalizeSlug(form.slug);
+    if (clean.length < 2) {
+      setSlugCheck({ checking: false, available: null });
+      return;
+    }
+    let active = true;
+    setSlugCheck((prev) => ({ ...prev, checking: true }));
+    const timer = window.setTimeout(() => {
+      api
+        .checkCreatorSlug(clean, editingCreator?.id)
+        .then((res) => {
+          if (!active) return;
+          setSlugCheck({
+            checking: false,
+            available: res.available,
+            reason: res.reason,
+          });
+        })
+        .catch(() => {
+          if (active) setSlugCheck({ checking: false, available: null });
+        });
+    }, 260);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [api, editorOpen, form.slug, editingCreator?.id]);
 
   const openCreateModal = () => {
     setEditingCreator(null);
@@ -259,12 +297,19 @@ export function AdminCreatorsTab({
       if (editingCreator) {
         await api.updateCreator(editingCreator.id, payload);
         setNotice(`Updated ${payload.name}'s profile.`);
+        setEditorOpen(false);
+        await loadCreators();
       } else {
         const res = await api.createCreator(payload);
-        setNotice(`Created ${res.creator.name} (/${res.creator.slug}). You can now upload up to 5 photos.`);
+        setNotice(`Created ${res.creator.name} (/${res.creator.slug}). Upload a profile photo and gallery images below.`);
+        setEditorOpen(false);
+        await loadCreators();
+        if (canManageImages) {
+          clearPendingStage();
+          setConfirmDeleteImg(null);
+          setImageModalCreator(res.creator);
+        }
       }
-      setEditorOpen(false);
-      await loadCreators();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -634,7 +679,7 @@ export function AdminCreatorsTab({
                           onClick={() => void handleToggleStatus(creator)}
                           className="inline-flex min-h-[36px] items-center rounded-lg border border-[#E5E5E0] bg-white px-3 text-xs font-medium text-[#57534E] hover:bg-[#F4F4F2]"
                         >
-                          {creator.status === 'active' ? 'Deactivate' : 'Activate'}
+                          {creator.status === 'active' ? 'Unpublish' : 'Publish'}
                         </button>
                       )}
 
@@ -734,8 +779,19 @@ export function AdminCreatorsTab({
                     className="min-h-[44px] w-full rounded-xl border border-[#E5E5E0] bg-[#FAFAF9] px-3.5 font-mono-tabular text-sm focus:border-[#1B4332] focus:bg-white focus:outline-none"
                   />
                   <p className="font-mono-tabular text-[11px] text-[#78716C] truncate">
-                    {window.location.origin}/{form.slug || 'creator'}
+                    https://gratilo.co.ke/{form.slug || 'creator'}
                   </p>
+                  {slugCheck.checking ? (
+                    <p className="text-[11px] text-[#78716C]">Checking link availability...</p>
+                  ) : slugCheck.available === true ? (
+                    <p className="text-[11px] font-medium text-[#166534]">
+                      Link /{form.slug} is available
+                    </p>
+                  ) : slugCheck.available === false ? (
+                    <p className="text-[11px] font-medium text-[#B91C1C]">
+                      {slugCheck.reason || `/${form.slug} is unavailable`}
+                    </p>
+                  ) : null}
                 </div>
               </div>
 

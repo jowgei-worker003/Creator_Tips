@@ -11,6 +11,18 @@ export interface StoredImageResult {
   storageBackend: 'supabase' | 'local';
 }
 
+export class StorageConfigurationError extends Error {
+  readonly statusCode = 503;
+  constructor(message: string) {
+    super(message);
+    this.name = 'StorageConfigurationError';
+  }
+}
+
+export function isLocalImageFallbackAllowed(): boolean {
+  return process.env.ALLOW_LOCAL_IMAGE_FALLBACK === 'true';
+}
+
 export function getSupabaseStorageConfig(): {
   supabaseUrl: string;
   secretKey: string;
@@ -88,63 +100,103 @@ export async function storeCreatorImageFile(params: {
 }): Promise<StoredImageResult> {
   const { supabaseUrl, secretKey, bucket } = getSupabaseStorageConfig();
 
-  if (supabaseUrl && secretKey) {
-    try {
-      const fileBuffer = fs.readFileSync(params.localFilePath);
-      const objectPath = `creators/${params.creatorId}/${params.filename}`;
-      const uploadEndpoint = `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${objectPath}`;
-
-      const attemptUpload = (useBearerForSecret = false) =>
-        fetch(uploadEndpoint, {
-          method: 'POST',
-          headers: useBearerForSecret
-            ? {
-                apikey: secretKey,
-                Authorization: `Bearer ${secretKey}`,
-                'Content-Type': params.mimeType,
-                'x-upsert': 'true',
-              }
-            : buildSupabaseStorageHeaders(secretKey, {
-                'Content-Type': params.mimeType,
-                'x-upsert': 'true',
-              }),
-          body: fileBuffer,
-        });
-
-      let uploadRes = await attemptUpload(false);
-
-      // If bucket doesn't exist yet (400/404), create the public bucket and retry once
-      if (uploadRes.status === 400 || uploadRes.status === 404) {
-        const created = await ensureSupabasePublicBucket(supabaseUrl, secretKey, bucket);
-        if (created) {
-          uploadRes = await attemptUpload(false);
-        }
-      }
-
-      // Some gateways require Authorization header alongside apikey even for sb_secret_ keys
-      if (uploadRes.status === 401 && secretKey.startsWith('sb_secret_')) {
-        uploadRes = await attemptUpload(true);
-      }
-
-      if (uploadRes.ok) {
-        fs.unlink(params.localFilePath, () => undefined);
-        return {
-          url: `${supabaseUrl}/storage/v1/object/public/${encodeURIComponent(bucket)}/${objectPath}`,
-          storageBackend: 'supabase',
-        };
-      }
-      console.error(
-        `Supabase Storage upload returned HTTP ${uploadRes.status}; falling back to local persistent storage.`
-      );
-    } catch (err) {
-      console.error('Supabase Storage upload error; falling back to local persistent storage:', err);
+  if (!supabaseUrl || !secretKey) {
+    if (isLocalImageFallbackAllowed()) {
+      return {
+        url: `/uploads/creators/${params.filename}`,
+        storageBackend: 'local',
+      };
     }
+    fs.unlink(params.localFilePath, () => undefined);
+    const missing = [
+      !supabaseUrl ? 'SUPABASE_URL' : null,
+      !secretKey ? 'SUPABASE_SERVICE_ROLE_KEY' : null,
+    ]
+      .filter(Boolean)
+      .join(' and ');
+    throw new StorageConfigurationError(
+      `Persistent image storage is not configured (${missing} missing). Configure Supabase Storage secrets for bucket "${bucket}" instead of relying on temporary container disk.`
+    );
   }
 
-  return {
-    url: `/uploads/creators/${params.filename}`,
-    storageBackend: 'local',
-  };
+  try {
+    const fileBuffer = fs.readFileSync(params.localFilePath);
+    const objectPath = `creators/${params.creatorId}/${params.filename}`;
+    const uploadEndpoint = `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${objectPath}`;
+
+    const attemptUpload = (useBearerForSecret = false) =>
+      fetch(uploadEndpoint, {
+        method: 'POST',
+        headers: useBearerForSecret
+          ? {
+              apikey: secretKey,
+              Authorization: `Bearer ${secretKey}`,
+              'Content-Type': params.mimeType,
+              'x-upsert': 'true',
+            }
+          : buildSupabaseStorageHeaders(secretKey, {
+              'Content-Type': params.mimeType,
+              'x-upsert': 'true',
+            }),
+        body: fileBuffer,
+      });
+
+    let uploadRes = await attemptUpload(false);
+
+    // If bucket doesn't exist yet (400/404), create the public bucket and retry once
+    if (uploadRes.status === 400 || uploadRes.status === 404) {
+      const created = await ensureSupabasePublicBucket(supabaseUrl, secretKey, bucket);
+      if (created) {
+        uploadRes = await attemptUpload(false);
+      }
+    }
+
+    // Some gateways require Authorization header alongside apikey even for sb_secret_ keys
+    if (uploadRes.status === 401 && secretKey.startsWith('sb_secret_')) {
+      uploadRes = await attemptUpload(true);
+    }
+
+    if (uploadRes.ok) {
+      fs.unlink(params.localFilePath, () => undefined);
+      return {
+        url: `${supabaseUrl}/storage/v1/object/public/${encodeURIComponent(bucket)}/${objectPath}`,
+        storageBackend: 'supabase',
+      };
+    }
+
+    if (isLocalImageFallbackAllowed()) {
+      console.error(
+        `Supabase Storage upload returned HTTP ${uploadRes.status}; falling back to local dev storage because ALLOW_LOCAL_IMAGE_FALLBACK=true.`
+      );
+      return {
+        url: `/uploads/creators/${params.filename}`,
+        storageBackend: 'local',
+      };
+    }
+
+    fs.unlink(params.localFilePath, () => undefined);
+    throw new StorageConfigurationError(
+      `Supabase Storage rejected the upload (HTTP ${uploadRes.status}) for bucket "${bucket}". Check SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and bucket permissions.`
+    );
+  } catch (err) {
+    if (err instanceof StorageConfigurationError) {
+      throw err;
+    }
+    if (isLocalImageFallbackAllowed()) {
+      console.error(
+        'Supabase Storage upload error; falling back to local dev storage because ALLOW_LOCAL_IMAGE_FALLBACK=true:',
+        err
+      );
+      return {
+        url: `/uploads/creators/${params.filename}`,
+        storageBackend: 'local',
+      };
+    }
+    fs.unlink(params.localFilePath, () => undefined);
+    throw new StorageConfigurationError(
+      `Unable to reach Supabase Storage (${(err as Error).message}). Image was not saved to temporary disk.`
+    );
+  }
 }
 
 /**

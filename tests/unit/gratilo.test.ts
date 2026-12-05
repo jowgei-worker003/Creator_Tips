@@ -19,7 +19,9 @@ import {
   MAX_CREATOR_IMAGES,
   moderateAppreciationMessage,
   normalizeSlug,
+  RESERVED_SLUGS,
   sanitizeExternalHttpUrl,
+  validateImageMagicBytes,
   validateImageUploadInput,
   validateSlug,
 } from '../../src/utils/validation';
@@ -56,7 +58,23 @@ import {
   extractAverageByCurrency,
 } from '../../src/server/analytics';
 import { SlidingWindowRateLimiter } from '../../src/server/rateLimit';
-import { buildSupabaseStorageHeaders } from '../../src/server/storage';
+import {
+  buildSupabaseStorageHeaders,
+  StorageConfigurationError,
+  storeCreatorImageFile,
+} from '../../src/server/storage';
+import {
+  buildCreatorDiscoveryKeyboard,
+  buildCreatorProfileKeyboard,
+  handleTelegramUpdate,
+  normalizeTelegramUsername,
+  parseTelegramCallbackData,
+  verifyTelegramWebhookSecret,
+} from '../../src/server/telegram';
+import {
+  CONTRIBUTION_ACKNOWLEDGEMENT_TEXT,
+  CONTRIBUTION_POLICY_VERSION,
+} from '../../src/config/policy';
 import {
   DEFAULT_PAYPAL_HOSTED_CONFIG,
   evaluatePaymentRecoveryAction,
@@ -806,4 +824,141 @@ test('Currency formatting and lookup helpers safely handle undefined, null, empt
   assert.equal(formatMinorAmount(Number.NaN, undefined), '$0');
   assert.equal(formatMajorAmount(25, null), '$25');
   assert.equal(formatMajorAmount(Number.NaN, ''), '$0');
+});
+
+// NEW FEATURE & SECURITY HARDENING TESTS
+
+test('validateImageMagicBytes rejects spoofed extensions and accepts genuine JPEG/PNG/WebP headers', () => {
+  const fakeHtml = Buffer.from('<html><script>alert(1)</script></html>', 'utf8');
+  assert.equal(validateImageMagicBytes(fakeHtml, 'image/jpeg').valid, false);
+  assert.equal(validateImageMagicBytes(fakeHtml, 'image/png').valid, false);
+  assert.equal(validateImageMagicBytes(fakeHtml, 'image/webp').valid, false);
+
+  const validJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(validateImageMagicBytes(validJpeg, 'image/jpeg').valid, true);
+
+  const validPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+  assert.equal(validateImageMagicBytes(validPng, 'image/png').valid, true);
+
+  const validWebp = Buffer.from('RIFF\x00\x00\x00\x00WEBP', 'latin1');
+  assert.equal(validateImageMagicBytes(validWebp, 'image/webp').valid, true);
+});
+
+test('Reserved slugs protect policy and admin paths from creator slug collisions', () => {
+  assert.equal(RESERVED_SLUGS.has('policy'), true);
+  assert.equal(RESERVED_SLUGS.has('refund-policy'), true);
+  assert.equal(validateSlug('policy').valid, false);
+  assert.equal(validateSlug('angelina-thai').valid, true);
+  assert.equal(validateSlug('haley-monroe').valid, true);
+});
+
+test('Storage rejects uploads cleanly when Supabase credentials are missing instead of silent local fallback', async () => {
+  const prevUrl = process.env.SUPABASE_URL;
+  const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const prevFallback = process.env.ALLOW_LOCAL_IMAGE_FALLBACK;
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  delete process.env.ALLOW_LOCAL_IMAGE_FALLBACK;
+
+  await assert.rejects(
+    () =>
+      storeCreatorImageFile({
+        localFilePath: 'nonexistent-temp-upload.jpg',
+        filename: 'test.jpg',
+        mimeType: 'image/jpeg',
+        creatorId: 1,
+      }),
+    (err: unknown) =>
+      err instanceof StorageConfigurationError &&
+      err.statusCode === 503 &&
+      err.message.includes('SUPABASE_URL')
+  );
+
+  if (prevUrl !== undefined) process.env.SUPABASE_URL = prevUrl;
+  if (prevKey !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+  if (prevFallback !== undefined) process.env.ALLOW_LOCAL_IMAGE_FALLBACK = prevFallback;
+});
+
+test('Contribution acknowledgement constants preserve voluntary wording and policy version', () => {
+  assert.ok(CONTRIBUTION_POLICY_VERSION.length > 0);
+  assert.match(CONTRIBUTION_ACKNOWLEDGEMENT_TEXT, /voluntary contribution/i);
+  assert.match(CONTRIBUTION_ACKNOWLEDGEMENT_TEXT, /generally non-refundable/i);
+  assert.match(CONTRIBUTION_ACKNOWLEDGEMENT_TEXT, /applicable law/i);
+});
+
+test('Telegram bot helpers verify webhook secret, paginate inline keyboards, and handle /start + creator selection', async () => {
+  assert.equal(normalizeTelegramUsername('@GratiloBot'), 'GratiloBot');
+  assert.equal(normalizeTelegramUsername('https://t.me/GratiloBot'), 'GratiloBot');
+  assert.equal(verifyTelegramWebhookSecret('my-secret', 'my-secret'), true);
+  assert.equal(verifyTelegramWebhookSecret('wrong', 'my-secret'), false);
+  assert.equal(verifyTelegramWebhookSecret(undefined, 'my-secret'), false);
+
+  assert.deepEqual(parseTelegramCallbackData('page:2'), { type: 'page', page: 2 });
+  assert.deepEqual(parseTelegramCallbackData('creator:angelina-thai'), {
+    type: 'creator',
+    slug: 'angelina-thai',
+  });
+  assert.deepEqual(parseTelegramCallbackData('photos:sierra'), {
+    type: 'photos',
+    slug: 'sierra',
+  });
+  assert.equal(parseTelegramCallbackData('bad:payload!'), null);
+
+  const sampleCreators = Array.from({ length: 8 }, (_, idx) => ({
+    id: idx + 1,
+    name: `Creator ${idx + 1}`,
+    slug: `creator-${idx + 1}`,
+    shortIntro: `Short intro ${idx + 1}`,
+    bio: `Bio ${idx + 1}`,
+    images: [{ url: 'https://example.supabase.co/storage/v1/object/public/creator-images/p.jpg', altText: 'p', isPrimary: true }],
+  }));
+
+  const page0 = buildCreatorDiscoveryKeyboard(sampleCreators, 0, 6);
+  assert.equal(page0.totalPages, 2);
+  assert.equal(page0.inline_keyboard.length, 7); // 6 creators + Next Page row
+  assert.equal(page0.inline_keyboard[6][0].callback_data, 'page:1');
+
+  const profileKb = buildCreatorProfileKeyboard({
+    slug: 'alexa',
+    creatorName: 'Alexa',
+    baseUrl: 'https://gratilo.co.ke',
+    extraPhotosCount: 2,
+  });
+  assert.equal(profileKb[0][0].url, 'https://gratilo.co.ke/alexa');
+  assert.equal(profileKb[1][0].callback_data, 'photos:alexa');
+  assert.equal(profileKb[2][0].callback_data, 'page:0');
+
+  const calls: Array<{ method: string; body: Record<string, unknown> }> = [];
+  const deps = {
+    listPublishedCreators: async () => sampleCreators,
+    getPublishedCreatorBySlug: async (slug: string) =>
+      sampleCreators.find((c) => c.slug === slug) || null,
+    sendTelegram: async (method: string, body: Record<string, unknown>) => {
+      calls.push({ method, body });
+      return { ok: true };
+    },
+  };
+
+  const startRes = await handleTelegramUpdate(
+    { message: { text: '/start', chat: { id: 1001 } } },
+    'https://gratilo.co.ke',
+    deps
+  );
+  assert.equal(startRes.action, 'start_list');
+  assert.equal(calls[0].method, 'sendMessage');
+
+  calls.length = 0;
+  const selectRes = await handleTelegramUpdate(
+    {
+      callback_query: {
+        id: 'cb1',
+        data: 'creator:creator-1',
+        message: { message_id: 10, chat: { id: 1002 } },
+      },
+    },
+    'https://gratilo.co.ke',
+    deps
+  );
+  assert.equal(selectRes.action, 'creator:creator-1:photo');
+  assert.equal(calls.some((c) => c.method === 'sendPhoto'), true);
 });

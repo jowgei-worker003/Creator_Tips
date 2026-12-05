@@ -45,7 +45,15 @@ export interface PublicProviderDTO {
   mode: string;
   verificationModel: string;
   channels: string[];
+  temporarilyUnavailable?: boolean;
+  unavailableReason?: string;
   hostedConfig?: ResolvedPayPalHostedConfig;
+}
+
+export interface TelegramPublicDiscoveryDTO {
+  configured: boolean;
+  botUsername: string | null;
+  botUrl: string | null;
 }
 
 export interface SupportedCurrencyDTO {
@@ -254,6 +262,9 @@ export interface AdminTransactionDTO {
   verificationSource: string;
   attributionMode?: string;
   recoveryFromReference?: string | null;
+  acknowledgementAccepted?: boolean;
+  acknowledgementAcceptedAt?: string | null;
+  acknowledgementPolicyVersion?: string;
   verifiedAt: string | null;
   completedAt: string | null;
   isFlagged: boolean;

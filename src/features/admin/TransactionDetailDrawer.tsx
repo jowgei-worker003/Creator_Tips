@@ -585,6 +585,14 @@ export function TransactionDetailDrawer({
                       {formatDateTime(tx.completedAt)}
                     </dd>
                   </div>
+                  <div className="flex items-center justify-between py-2 gap-4">
+                    <dt className="text-[#57534E]">Contribution policy acceptance</dt>
+                    <dd className="text-right font-mono-tabular text-[#141413]">
+                      {tx.acknowledgementAccepted
+                        ? `Accepted (${tx.acknowledgementPolicyVersion || 'recorded'}) · ${formatDateTime(tx.acknowledgementAcceptedAt)}`
+                        : 'Not recorded (legacy pre-policy tx)'}
+                    </dd>
+                  </div>
                 </dl>
               </section>
 

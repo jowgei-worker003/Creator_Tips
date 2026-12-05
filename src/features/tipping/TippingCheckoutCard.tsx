@@ -29,6 +29,12 @@ import {
   getProviderDisplayLabel,
 } from '../../utils/paymentRecovery.ts';
 import {
+  CONTRIBUTION_ACKNOWLEDGEMENT_TEXT,
+  CONTRIBUTION_CHECKBOX_LABEL,
+  CONTRIBUTION_POLICY_SECTIONS,
+  CONTRIBUTION_POLICY_VERSION,
+} from '../../config/policy.ts';
+import {
   initializeTipPayment,
   PaymentInitializeError,
   verifyPaymentByReference,
@@ -124,14 +130,20 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
     [creator.slug, initialRecoveryParams.recoverRef]
   );
 
+  const availableProviders = useMemo(
+    () => providers.filter((p) => !p.temporarilyUnavailable),
+    [providers]
+  );
+
   const [selectedProvider, setSelectedProvider] = useState<ProviderCode>(() => {
+    const pool = availableProviders.length > 0 ? availableProviders : providers;
     if (initialRecoveryParams.recoverRef && initialRecoveryParams.failedProvider) {
-      const alt = providers.find(
+      const alt = pool.find(
         (p) => p.code !== initialRecoveryParams.failedProvider
       );
       if (alt) return alt.code;
     }
-    return providers[0]?.code || 'paystack';
+    return pool[0]?.code || 'paystack';
   });
 
   const activeProvider = useMemo(
@@ -211,6 +223,8 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
   );
   const [isAnonymous, setIsAnonymous] = useState(Boolean(restoredDraft?.isAnonymous));
   const [message, setMessage] = useState(restoredDraft?.message || '');
+  const [acknowledgementAccepted, setAcknowledgementAccepted] = useState(false);
+  const [policyModalOpen, setPolicyModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [checkingPriorStatus, setCheckingPriorStatus] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -235,7 +249,9 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
     const evaluation = evaluatePaymentRecoveryAction({
       failedProvider: failedProv,
       transactionStatus: mappedStatus,
-      availableProviders: providers.map((p) => p.code),
+      availableProviders: (availableProviders.length > 0 ? availableProviders : providers).map(
+        (p) => p.code
+      ),
     });
 
     if (evaluation.allowNewAttempt) {
@@ -376,6 +392,19 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
 
   const handleCreateHostedTrackedIntent = async () => {
     setErrorMessage(null);
+    if (!acknowledgementAccepted) {
+      setErrorMessage(
+        'Please confirm the contribution acknowledgement and refund policy before continuing.'
+      );
+      return;
+    }
+    if (activeProvider?.temporarilyUnavailable) {
+      setErrorMessage(
+        activeProvider.unavailableReason ||
+          'This payment option is temporarily unavailable.'
+      );
+      return;
+    }
     if (recoveryState?.mode === 'must_check_status') {
       setErrorMessage(
         'Please check the status of your previous payment first so you are not charged twice.'
@@ -423,7 +452,19 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
           recoveryState?.mode === 'allow_switch'
             ? recoveryState.previousReference || undefined
             : undefined,
+        acknowledgementAccepted: true,
+        acknowledgementPolicyVersion: CONTRIBUTION_POLICY_VERSION,
       });
+      if (result.cancelToken) {
+        try {
+          sessionStorage.setItem(
+            `gratilo_cancel_token_${result.reference}`,
+            result.cancelToken
+          );
+        } catch {
+          // ignore
+        }
+      }
       setHostedTrackedReference(result.reference);
     } catch (err) {
       if (err instanceof PaymentInitializeError && err.requiresStatusCheck) {
@@ -448,6 +489,21 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
 
     if (selectedProvider === 'paypal_hosted') {
       await handleCreateHostedTrackedIntent();
+      return;
+    }
+
+    if (!acknowledgementAccepted) {
+      setErrorMessage(
+        'Please confirm the contribution acknowledgement and refund policy before continuing to payment.'
+      );
+      return;
+    }
+
+    if (activeProvider?.temporarilyUnavailable) {
+      setErrorMessage(
+        activeProvider.unavailableReason ||
+          'This payment option is temporarily unavailable. Please select another payment method.'
+      );
       return;
     }
 
@@ -496,7 +552,20 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
           recoveryState?.mode === 'allow_switch'
             ? recoveryState.previousReference || undefined
             : undefined,
+        acknowledgementAccepted: true,
+        acknowledgementPolicyVersion: CONTRIBUTION_POLICY_VERSION,
       });
+
+      if (result.cancelToken) {
+        try {
+          sessionStorage.setItem(
+            `gratilo_cancel_token_${result.reference}`,
+            result.cancelToken
+          );
+        } catch {
+          // ignore
+        }
+      }
 
       if (result.authorizationUrl) {
         window.location.assign(result.authorizationUrl);
@@ -647,12 +716,14 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
       : '';
 
   const isHostedSelected =
-    selectedProvider === 'paypal_hosted' && Boolean(activeProvider?.hostedConfig);
-  const alternativeProviders = providers.filter(
+    selectedProvider === 'paypal_hosted' &&
+    Boolean(activeProvider?.hostedConfig) &&
+    !activeProvider?.temporarilyUnavailable;
+  const alternativeProviders = availableProviders.filter(
     (p) => p.code !== (recoveryState?.failedProvider || selectedProvider)
   );
-  const hasRestPayPal = providers.some((p) => p.code === 'paypal');
-  const hasPaystack = providers.some((p) => p.code === 'paystack');
+  const hasRestPayPal = availableProviders.some((p) => p.code === 'paypal');
+  const hasPaystack = availableProviders.some((p) => p.code === 'paystack');
 
   return (
     <section
@@ -1015,7 +1086,8 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
             }`}
           >
             {providers.map((provider, idx) => {
-              const active = selectedProvider === provider.code;
+              const active = selectedProvider === provider.code && !provider.temporarilyUnavailable;
+              const isPaused = Boolean(provider.temporarilyUnavailable);
               const isTrailingOdd =
                 providers.length % 2 === 1 && idx === providers.length - 1;
               const title =
@@ -1024,8 +1096,9 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
                   : provider.code === 'paypal_hosted'
                     ? 'PayPal Hosted Checkout'
                     : 'PayPal';
-              const subtitle =
-                provider.code === 'paystack'
+              const subtitle = isPaused
+                ? 'Temporarily unavailable during verification'
+                : provider.code === 'paystack'
                   ? 'Powered by Paystack · USD, EUR, GBP & KES'
                   : provider.code === 'paypal_hosted'
                     ? `Direct PayPal button & link · ${provider.hostedConfig?.currencyCode || 'USD'}`
@@ -1036,14 +1109,19 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
                   key={provider.code}
                   type="button"
                   data-provider={provider.code}
-                  onClick={() => handleSwitchProvider(provider.code)}
+                  disabled={isPaused}
+                  onClick={() => {
+                    if (!isPaused) handleSwitchProvider(provider.code);
+                  }}
                   aria-pressed={active}
                   className={`flex min-h-[54px] flex-col items-start justify-center rounded-xl border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4332] ${
                     isTrailingOdd ? 'sm:col-span-2' : ''
                   } ${
-                    active
-                      ? 'border-[#1B4332] bg-[#1B4332]/6'
-                      : 'border-[#E5E5E0] bg-white hover:border-[#C6C4BC]'
+                    isPaused
+                      ? 'cursor-not-allowed border-[#E5E5E0] bg-[#F4F4F2] opacity-65'
+                      : active
+                        ? 'border-[#1B4332] bg-[#1B4332]/6'
+                        : 'border-[#E5E5E0] bg-white hover:border-[#C6C4BC]'
                   }`}
                 >
                   <span className="text-xs sm:text-sm font-semibold text-[#141413]">
@@ -1056,6 +1134,47 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
           </div>
         </fieldset>
       )}
+
+      {/* 4b. Mandatory Contribution Acknowledgement & Non-Refundable Policy */}
+      <div
+        data-testid="contribution-acknowledgement-box"
+        className="rounded-xl border border-[#E5E5E0] bg-[#FAFAF9] p-4 space-y-3"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-xs font-semibold text-[#141413]">
+            Contribution Acknowledgement
+          </p>
+          <button
+            type="button"
+            onClick={() => setPolicyModalOpen(true)}
+            className="text-[11px] font-semibold text-[#1B4332] underline underline-offset-2 hover:text-[#143326] shrink-0"
+          >
+            Contribution &amp; Refund Policy
+          </button>
+        </div>
+
+        <p className="text-xs leading-relaxed text-[#57534E]">
+          {CONTRIBUTION_ACKNOWLEDGEMENT_TEXT}
+        </p>
+
+        <label
+          htmlFor="contribution-acknowledgement-checkbox"
+          className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[#E5E5E0] bg-white p-3 text-xs font-medium text-[#141413] hover:border-[#C6C4BC]"
+        >
+          <input
+            id="contribution-acknowledgement-checkbox"
+            data-testid="acknowledgement-checkbox"
+            type="checkbox"
+            checked={acknowledgementAccepted}
+            onChange={(e) => {
+              setAcknowledgementAccepted(e.target.checked);
+              if (e.target.checked) setErrorMessage(null);
+            }}
+            className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#D6D3CD] accent-[#1B4332]"
+          />
+          <span className="leading-snug">{CONTRIBUTION_CHECKBOX_LABEL}</span>
+        </label>
+      </div>
 
       {/* Error banner */}
       {errorMessage && (
@@ -1075,6 +1194,7 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
           selectedAmountMajor={effectiveAmountMajor}
           selectedCurrencyCode={selectedCurrencyCode}
           submittingIntent={submitting}
+          acknowledgementAccepted={acknowledgementAccepted}
           trackedReference={hostedTrackedReference}
           onCreateTrackedIntent={handleCreateHostedTrackedIntent}
           onSwitchToCustomPayPal={
@@ -1106,17 +1226,22 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
             onClick={() => void handleSubmit()}
             disabled={
               submitting ||
+              !acknowledgementAccepted ||
               !activeCurrencyRule ||
+              Boolean(activeProvider?.temporarilyUnavailable) ||
               recoveryState?.mode === 'must_check_status'
             }
-            className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#1B4332] px-6 text-sm sm:text-base font-semibold text-white transition-all duration-150 hover:bg-[#143326] active:scale-[0.99] disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4332] focus-visible:ring-offset-2"
+            data-testid="checkout-submit-btn"
+            className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#1B4332] px-6 text-sm sm:text-base font-semibold text-white transition-all duration-150 hover:bg-[#143326] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4332] focus-visible:ring-offset-2"
           >
             <span>
               {submitting
                 ? 'Preparing secure checkout...'
-                : displayFormattedAmount && activeCurrencyRule
-                  ? `Continue to send ${displayFormattedAmount} ${activeCurrencyRule.code}`
-                  : 'Continue to payment'}
+                : !acknowledgementAccepted
+                  ? 'Accept contribution policy above to continue'
+                  : displayFormattedAmount && activeCurrencyRule
+                    ? `Continue to send ${displayFormattedAmount} ${activeCurrencyRule.code}`
+                    : 'Continue to payment'}
             </span>
             {!submitting && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
           </button>
@@ -1127,6 +1252,67 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
               Secure checkout · No hidden fees added by {brand.siteName}
             </span>
           </p>
+        </div>
+      )}
+
+      {/* Contribution & Refund Policy Modal */}
+      {policyModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Contribution Acknowledgement and Refund Policy"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPolicyModalOpen(false);
+          }}
+        >
+          <div className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white p-5 sm:p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3 border-b border-[#ECECE6] pb-3">
+              <div>
+                <h3 className="font-display text-lg font-medium text-[#141413]">
+                  Contribution &amp; Refund Policy
+                </h3>
+                <p className="font-mono-tabular text-[11px] text-[#78716C]">
+                  Version {CONTRIBUTION_POLICY_VERSION}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPolicyModalOpen(false)}
+                className="rounded-lg px-2.5 py-1 text-xs font-medium text-[#57534E] hover:bg-[#F4F4F2]"
+              >
+                Close
+              </button>
+            </div>
+            <div className="space-y-3.5 text-xs leading-relaxed text-[#44403C]">
+              {CONTRIBUTION_POLICY_SECTIONS.map((sec) => (
+                <div key={sec.title} className="space-y-1">
+                  <p className="font-semibold text-[#141413]">{sec.title}</p>
+                  <p>{sec.body}</p>
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center justify-between border-t border-[#ECECE6] pt-3">
+              <a
+                href="/policy"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setPolicyModalOpen(false);
+                  onNavigate('/policy');
+                }}
+                className="text-xs font-semibold text-[#1B4332] underline underline-offset-2"
+              >
+                Open full policy page
+              </a>
+              <button
+                type="button"
+                onClick={() => setPolicyModalOpen(false)}
+                className="min-h-[38px] rounded-lg bg-[#1B4332] px-4 text-xs font-semibold text-white hover:bg-[#143326]"
+              >
+                Done
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </section>

@@ -27,6 +27,7 @@ export function PaymentCallbackPage({ onNavigate }: PaymentCallbackPageProps) {
   const params = new URLSearchParams(window.location.search);
   const reference = params.get('reference') || params.get('trxref') || '';
   const isCancelledReturn = params.get('cancelled') === '1';
+  const urlCancelToken = params.get('cancelToken') || '';
 
   const [tx, setTx] = useState<VerifiedPaymentDTO | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,7 +44,13 @@ export function PaymentCallbackPage({ onNavigate }: PaymentCallbackPageProps) {
     setError(null);
     try {
       if (isCancelledReturn) {
-        await cancelPendingPayment(reference).catch(() => undefined);
+        const storedToken =
+          urlCancelToken ||
+          sessionStorage.getItem(`gratilo_cancel_token_${reference}`) ||
+          '';
+        if (storedToken) {
+          await cancelPendingPayment(reference, storedToken).catch(() => undefined);
+        }
       }
       const result = await verifyPaymentByReference(reference);
       setTx(result);
@@ -62,7 +69,11 @@ export function PaymentCallbackPage({ onNavigate }: PaymentCallbackPageProps) {
     if (!tx) return;
     setActing(true);
     try {
-      await cancelPendingPayment(tx.reference);
+      const storedToken =
+        urlCancelToken ||
+        sessionStorage.getItem(`gratilo_cancel_token_${tx.reference}`) ||
+        '';
+      await cancelPendingPayment(tx.reference, storedToken);
       await loadStatus();
     } catch (err) {
       setError((err as Error).message);

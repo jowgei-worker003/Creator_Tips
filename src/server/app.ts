@@ -28,11 +28,12 @@ import {
   getCreatorImages,
   getPaymentConfiguration,
   getPublicCreatorBySlug,
-  getPublicCreatorsPreview,
+  getPublishedCreatorForBotBySlug,
   getSupporterDetailById,
   listAdminCreators,
   listAppreciationCategories,
   listAuditLogs,
+  listPublishedCreatorsForBot,
   listStaffMembers,
   listSupportersDirectory,
   queryAdminTransactions,
@@ -85,8 +86,17 @@ import {
   CREATOR_UPLOADS_DIR,
   getSupabaseEnvStatus,
   isSupabaseStorageConfigured,
+  StorageConfigurationError,
   storeCreatorImageFile,
 } from './storage.ts';
+import {
+  getTelegramConfigStatus,
+  handleTelegramUpdate,
+  registerTelegramWebhook,
+  verifyTelegramWebhookSecret,
+  type TelegramUpdate,
+} from './telegram.ts';
+import { CONTRIBUTION_POLICY_VERSION } from '../config/policy.ts';
 import { SlidingWindowRateLimiter } from './rateLimit.ts';
 import {
   escapeCsvCell,
@@ -101,6 +111,7 @@ import {
   moderateAppreciationMessage,
   normalizeSlug,
   sanitizeExternalHttpUrl,
+  validateImageMagicBytes,
   validateImageUploadInput,
   validateSlug,
 } from '../utils/validation.ts';
@@ -129,14 +140,80 @@ const HOST = cliHost || process.env.HOST || '0.0.0.0';
 const isProduction = process.env.NODE_ENV === 'production';
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
-// Security headers compatible with AI Studio iframe embedding (no X-Frame-Options)
-app.use((_req, res, next) => {
+const BOOT_CANCEL_HMAC_SECRET = crypto.randomBytes(32).toString('hex');
+
+function getCancelTokenSecret(): string {
+  return (
+    process.env.CANCEL_TOKEN_SECRET ||
+    process.env.PAYSTACK_SECRET_KEY ||
+    BOOT_CANCEL_HMAC_SECRET
+  ).trim();
+}
+
+function generateCancelToken(reference: string): string {
+  return crypto
+    .createHmac('sha256', getCancelTokenSecret())
+    .update(`cancel:${reference.trim()}`)
+    .digest('hex');
+}
+
+function verifyCancelToken(reference: string, token: string | undefined): boolean {
+  if (!token || typeof token !== 'string') return false;
+  const expected = generateCancelToken(reference);
+  const a = Buffer.from(expected, 'hex');
+  const b = Buffer.from(token.trim().toLowerCase(), 'hex');
+  if (a.length !== b.length || a.length === 0) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+// Security headers (production hardened; allows iframe preview only when explicitly enabled or in dev)
+app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  next();
+  if (isProduction) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    if (process.env.ALLOW_IFRAME_PREVIEW !== 'true') {
+      res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+      res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
+    }
+  }
+
+  // Same-origin / APP_URL origin check for mutating browser API calls (webhooks exempt)
+  if (
+    req.path.startsWith('/api/') &&
+    !req.path.startsWith('/api/webhooks/') &&
+    ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)
+  ) {
+    const origin = req.headers.origin;
+    if (origin) {
+      try {
+        const originUrl = new URL(origin);
+        const reqHost = (
+          (req.headers['x-forwarded-host'] as string) ||
+          req.headers.host ||
+          ''
+        )
+          .split(',')[0]
+          .trim()
+          .toLowerCase();
+        const appUrlHost = process.env.APP_URL
+          ? new URL(process.env.APP_URL).host.toLowerCase()
+          : null;
+        const originHost = originUrl.host.toLowerCase();
+        if (originHost !== reqHost && originHost !== appUrlHost) {
+          return res.status(403).json({ error: 'Cross-origin request blocked.' });
+        }
+      } catch {
+        return res.status(403).json({ error: 'Invalid request origin.' });
+      }
+    }
+  }
+
+  return next();
 });
 
 // Rate limiters
@@ -232,13 +309,18 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'gratilo' });
 });
 
-app.get('/api/public/bootstrap', async (_req, res) => {
+app.get('/api/public/bootstrap', async (req, res) => {
   try {
-    const [brand, creators] = await Promise.all([
-      getBrandSettings(),
-      getPublicCreatorsPreview(),
-    ]);
-    res.json({ brand, creators });
+    const brand = await getBrandSettings();
+    const telegram = getTelegramConfigStatus(getBaseAppUrl(req));
+    res.json({
+      brand,
+      telegram: {
+        configured: Boolean(telegram.botUrl),
+        botUsername: telegram.botUsername,
+        botUrl: telegram.botUrl,
+      },
+    });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
   }
@@ -256,7 +338,7 @@ app.get('/api/public/creators/:slug', async (req, res) => {
   }
 });
 
-// Payment Initialization — Strict Server-Side Validation
+// Payment Initialization — Strict Server-Side Validation & Contribution Acknowledgement
 const initTipSchema = z.object({
   creatorSlug: z.string().min(2).max(60),
   categoryId: z.number().int().positive().nullable().optional(),
@@ -269,6 +351,8 @@ const initTipSchema = z.object({
   isAnonymous: z.boolean().optional().default(false),
   message: z.string().max(280).optional().default(''),
   recoveryFromReference: z.string().max(80).optional(),
+  acknowledgementAccepted: z.boolean(),
+  acknowledgementPolicyVersion: z.string().min(1).max(60).optional(),
 });
 
 app.post('/api/payments/initialize', async (req, res) => {
@@ -288,6 +372,16 @@ app.post('/api/payments/initialize', async (req, res) => {
   }
 
   const input = parsed.data;
+  if (input.acknowledgementAccepted !== true) {
+    return res.status(400).json({
+      error:
+        'You must confirm the contribution acknowledgement and refund policy before proceeding to payment.',
+    });
+  }
+  const acceptedAt = new Date();
+  const policyVersion =
+    input.acknowledgementPolicyVersion?.trim() || CONTRIBUTION_POLICY_VERSION;
+
   try {
     const [creator] = await db
       .select()
@@ -308,6 +402,17 @@ app.post('/api/payments/initialize', async (req, res) => {
     if (!provider || !provider.isEnabled) {
       return res.status(400).json({
         error: 'The selected payment method is currently unavailable.',
+      });
+    }
+
+    if (
+      (input.providerCode === 'paypal' || input.providerCode === 'paypal_hosted') &&
+      (process.env.PAYPAL_TEMPORARILY_PAUSED === 'true' ||
+        Boolean(provider.publicConfigJson?.temporarilyUnavailable))
+    ) {
+      return res.status(503).json({
+        error:
+          'PayPal checkout is temporarily unavailable while verification is being completed. Please use Card, M-Pesa & Bank (Paystack).',
       });
     }
 
@@ -368,6 +473,7 @@ app.post('/api/payments/initialize', async (req, res) => {
     });
 
     const baseUrl = getBaseAppUrl(req);
+    const cancelToken = generateCancelToken(reference);
     const callbackUrl = `${baseUrl}/payment/callback?reference=${encodeURIComponent(reference)}`;
 
     // Duplicate-charge protection when recovering from a previous attempt
@@ -484,6 +590,9 @@ app.post('/api/payments/initialize', async (req, res) => {
           verificationSource: 'none',
           attributionMode: hostedConfig.attributionMode,
           recoveryFromReference,
+          acknowledgementAccepted: true,
+          acknowledgementAcceptedAt: acceptedAt,
+          acknowledgementPolicyVersion: policyVersion,
           metadataJson: {
             creatorId: creator.id,
             creatorSlug: creator.slug,
@@ -513,6 +622,7 @@ app.post('/api/payments/initialize', async (req, res) => {
         processingCurrency: tx.processingCurrency,
         settlementCurrency: tx.settlementCurrency,
         callbackUrl,
+        cancelToken,
         notice:
           hostedConfig.pricingMode === 'fixed'
             ? 'This PayPal Hosted checkout uses the amount set on the PayPal button. Your payment will only be marked verified once PayPal confirms the completed capture.'
@@ -549,6 +659,9 @@ app.post('/api/payments/initialize', async (req, res) => {
           verificationSource: 'none',
           attributionMode: 'direct_api',
           recoveryFromReference,
+          acknowledgementAccepted: true,
+          acknowledgementAcceptedAt: acceptedAt,
+          acknowledgementPolicyVersion: policyVersion,
           metadataJson: {
             creatorId: creator.id,
             creatorSlug: creator.slug,
@@ -560,7 +673,7 @@ app.post('/api/payments/initialize', async (req, res) => {
         .returning();
 
       const paypalReturnUrl = `${baseUrl}/payment/callback?reference=${encodeURIComponent(reference)}&provider=paypal`;
-      const paypalCancelUrl = `${baseUrl}/payment/callback?reference=${encodeURIComponent(reference)}&provider=paypal&cancelled=1`;
+      const paypalCancelUrl = `${baseUrl}/payment/callback?reference=${encodeURIComponent(reference)}&provider=paypal&cancelled=1&cancelToken=${encodeURIComponent(cancelToken)}`;
 
       const paypalInit = await createPayPalOrder({
         reference: tx.reference,
@@ -585,6 +698,7 @@ app.post('/api/payments/initialize', async (req, res) => {
           processingCurrency: tx.processingCurrency,
           settlementCurrency: tx.settlementCurrency,
           callbackUrl: paypalReturnUrl,
+          cancelToken,
           notice: paypalInit.error,
         });
       }
@@ -636,6 +750,7 @@ app.post('/api/payments/initialize', async (req, res) => {
         currencyCode: tx.currencyCode,
         processingCurrency: tx.processingCurrency,
         settlementCurrency: tx.settlementCurrency,
+        cancelToken,
       });
     }
 
@@ -667,6 +782,9 @@ app.post('/api/payments/initialize', async (req, res) => {
         verificationSource: 'none',
         attributionMode: 'direct_api',
         recoveryFromReference,
+        acknowledgementAccepted: true,
+        acknowledgementAcceptedAt: acceptedAt,
+        acknowledgementPolicyVersion: policyVersion,
         metadataJson: {
           creatorId: creator.id,
           creatorSlug: creator.slug,
@@ -727,6 +845,7 @@ app.post('/api/payments/initialize', async (req, res) => {
         processingCurrency: tx.processingCurrency,
         settlementCurrency: tx.settlementCurrency,
         callbackUrl,
+        cancelToken,
         notice: paystackInit.error,
       });
     }
@@ -765,6 +884,7 @@ app.post('/api/payments/initialize', async (req, res) => {
       currencyCode: tx.currencyCode,
       processingCurrency: tx.processingCurrency,
       settlementCurrency: tx.settlementCurrency,
+      cancelToken,
     });
   } catch (err) {
     console.error('Initialize payment error:', err);
@@ -1022,6 +1142,16 @@ app.get('/api/payments/verify/:reference', async (req, res) => {
 app.post('/api/payments/:reference/cancel', async (req, res) => {
   try {
     const reference = req.params.reference.trim();
+    const providedToken =
+      (typeof req.body?.cancelToken === 'string' ? req.body.cancelToken : undefined) ||
+      (typeof req.query.cancelToken === 'string' ? req.query.cancelToken : undefined);
+
+    if (!verifyCancelToken(reference, providedToken)) {
+      return res.status(403).json({
+        error: 'Invalid or missing cancellation token for this transaction.',
+      });
+    }
+
     const [tx] = await db
       .select()
       .from(tipTransactions)
@@ -1535,6 +1665,38 @@ app.post('/api/webhooks/paypal', async (req, res) => {
   }
 });
 
+// Telegram Discovery Bot Webhook — Verified via X-Telegram-Bot-Api-Secret-Token
+app.post('/api/webhooks/telegram', async (req, res) => {
+  const decision = webhookLimiter.check(getClientIp(req));
+  if (!decision.allowed) {
+    return res.status(429).json({ error: 'Rate limit exceeded.' });
+  }
+
+  const tgStatus = getTelegramConfigStatus(getBaseAppUrl(req));
+  if (!tgStatus.tokenPresent || !tgStatus.webhookSecretPresent) {
+    return res.status(503).json({
+      error: 'Telegram bot webhook credentials are not configured on the server yet.',
+    });
+  }
+
+  const headerSecret = req.headers['x-telegram-bot-api-secret-token'] as string | undefined;
+  if (!verifyTelegramWebhookSecret(headerSecret)) {
+    return res.status(401).json({ error: 'Invalid Telegram webhook secret token.' });
+  }
+
+  try {
+    const update = (req.body || {}) as TelegramUpdate;
+    const result = await handleTelegramUpdate(update, getBaseAppUrl(req), {
+      listPublishedCreators: listPublishedCreatorsForBot,
+      getPublishedCreatorBySlug: getPublishedCreatorForBotBySlug,
+    });
+    return res.status(200).json({ ok: true, ...result });
+  } catch (err) {
+    console.error('Telegram webhook error:', err);
+    return res.status(500).json({ error: 'Telegram webhook processing failed.' });
+  }
+});
+
 // ============================================================================
 // PROTECTED ADMIN & STAFF API ROUTES
 // ============================================================================
@@ -1657,6 +1819,36 @@ function cleanSocialLinks(links?: Record<string, string | undefined>) {
   }
   return out;
 }
+
+app.get(
+  '/api/admin/creators/check-slug',
+  requireAuth,
+  requirePermission('view_dashboard'),
+  async (req: AuthRequest, res) => {
+    const rawSlug = typeof req.query.slug === 'string' ? req.query.slug : '';
+    const excludeId = req.query.excludeId ? Number(req.query.excludeId) : null;
+    const check = validateSlug(rawSlug);
+    if (!check.valid) {
+      return res.json({ available: false, normalized: check.normalized, reason: check.error });
+    }
+    try {
+      const [existing] = await db
+        .select({ id: creatorProfiles.id })
+        .from(creatorProfiles)
+        .where(eq(creatorProfiles.slug, check.normalized));
+      if (existing && existing.id !== excludeId) {
+        return res.json({
+          available: false,
+          normalized: check.normalized,
+          reason: `/${check.normalized} is already assigned to another creator.`,
+        });
+      }
+      return res.json({ available: true, normalized: check.normalized });
+    } catch (err) {
+      return res.status(500).json({ error: (err as Error).message });
+    }
+  }
+);
 
 app.get(
   '/api/admin/creators',
@@ -1860,6 +2052,12 @@ app.post(
         return res.status(400).json({ error: check.error });
       }
 
+      const magicCheck = validateImageMagicBytes(fs.readFileSync(file.path), file.mimetype);
+      if (!magicCheck.valid) {
+        fs.unlink(file.path, () => undefined);
+        return res.status(400).json({ error: magicCheck.error });
+      }
+
       const stored = await storeCreatorImageFile({
         localFilePath: file.path,
         filename: file.filename,
@@ -1909,6 +2107,9 @@ app.post(
       });
     } catch (err) {
       fs.unlink(file.path, () => undefined);
+      if (err instanceof StorageConfigurationError) {
+        return res.status(503).json({ error: err.message });
+      }
       return res.status(500).json({ error: (err as Error).message });
     }
   }
@@ -1943,6 +2144,12 @@ app.put(
       if (!check.valid) {
         fs.unlink(file.path, () => undefined);
         return res.status(400).json({ error: check.error });
+      }
+
+      const magicCheck = validateImageMagicBytes(fs.readFileSync(file.path), file.mimetype);
+      if (!magicCheck.valid) {
+        fs.unlink(file.path, () => undefined);
+        return res.status(400).json({ error: magicCheck.error });
       }
 
       const stored = await storeCreatorImageFile({
@@ -1985,6 +2192,9 @@ app.put(
       });
     } catch (err) {
       fs.unlink(file.path, () => undefined);
+      if (err instanceof StorageConfigurationError) {
+        return res.status(503).json({ error: err.message });
+      }
       return res.status(500).json({ error: (err as Error).message });
     }
   }
@@ -3264,22 +3474,33 @@ app.get(
           supabaseBucket: supabaseEnv.bucket,
         },
         deploymentDiagnostics: {
+          currentOrigin: baseUrl,
+          currentHost: new URL(baseUrl).host,
           currentHostUrl: baseUrl,
           configuredAppUrl: envAppUrl || null,
           targetDomain: customDomain,
+          targetOrigin: `https://${customDomain}`,
           targetRootUrl: `https://${customDomain}`,
           targetWwwUrl: `https://www.${customDomain}`,
+          isCustomDomainActive: !isTemporaryHost && new URL(baseUrl).hostname === customDomain,
           isTemporaryHost,
+          hostingRuntime: 'Google Cloud Run (unified Express + Vite Node.js service)',
           frontendAndApiHost: 'Google Cloud Run (unified Express + Vite Node.js service)',
+          databaseBackend: 'Google Cloud SQL (PostgreSQL · europe-west2)',
           databaseHost: 'Google Cloud SQL (PostgreSQL · europe-west2)',
           authProvider: 'Firebase Authentication (Google Sign-In)',
           storageBackend: isSupabaseStorageConfigured()
             ? `Supabase Storage (bucket: ${supabaseEnv.bucket})`
-            : 'Persistent server storage (/uploads/creators)',
+            : 'Unconfigured (Supabase Storage required for persistent uploads)',
           cloudflareWorkersUsed: false,
           netlifyUsed: false,
+          targetPaystackWebhookUrl: `https://${customDomain}/api/webhooks/paystack`,
+          targetPayPalWebhookUrl: `https://${customDomain}/api/webhooks/paypal`,
+          currentPaystackWebhookUrl: `${baseUrl}/api/webhooks/paystack`,
+          currentPayPalWebhookUrl: `${baseUrl}/api/webhooks/paypal`,
           productionPaystackWebhookUrl: `https://${customDomain}/api/webhooks/paystack`,
           productionPayPalWebhookUrl: `https://${customDomain}/api/webhooks/paypal`,
+          telegram: getTelegramConfigStatus(baseUrl),
         },
       });
     } catch (err) {
@@ -3309,6 +3530,8 @@ app.patch(
         currencyCode: z.string().min(3).max(3).optional(),
         pricingMode: z.enum(['fixed', 'customer_set']).optional(),
         fixedAmountMajor: z.number().positive().nullable().optional(),
+        temporarilyUnavailable: z.boolean().optional(),
+        unavailableReason: z.string().max(260).optional(),
       })
       .safeParse(req.body);
 
@@ -3371,6 +3594,13 @@ app.patch(
         nextPublicConfig.verificationModel = 'webhook_and_capture_verify';
       }
 
+      if (parsed.data.temporarilyUnavailable !== undefined) {
+        nextPublicConfig.temporarilyUnavailable = parsed.data.temporarilyUnavailable;
+      }
+      if (parsed.data.unavailableReason !== undefined) {
+        nextPublicConfig.unavailableReason = parsed.data.unavailableReason.trim();
+      }
+
       const [updated] = await db
         .update(paymentProviders)
         .set({
@@ -3419,6 +3649,12 @@ app.post(
     if (!validation.valid) {
       fs.unlink(file.path, () => undefined);
       return res.status(400).json({ error: validation.error });
+    }
+
+    const magicCheck = validateImageMagicBytes(fs.readFileSync(file.path), file.mimetype);
+    if (!magicCheck.valid) {
+      fs.unlink(file.path, () => undefined);
+      return res.status(400).json({ error: magicCheck.error });
     }
 
     const creatorIdRaw = req.body?.creatorId ? Number(req.body.creatorId) : null;
@@ -3500,6 +3736,9 @@ app.post(
       return res.json({ qrCodeImageUrl: stored.url, provider: updated });
     } catch (err) {
       fs.unlink(file.path, () => undefined);
+      if (err instanceof StorageConfigurationError) {
+        return res.status(503).json({ error: err.message });
+      }
       return res.status(500).json({ error: (err as Error).message });
     }
   }
@@ -3768,6 +4007,37 @@ app.get(
 
 // Centralized Brand Settings (OWNER ONLY)
 app.get(
+  '/api/admin/telegram/status',
+  requireAuth,
+  requirePermission('manage_brand_settings'),
+  (req, res) => {
+    return res.json({ telegram: getTelegramConfigStatus(getBaseAppUrl(req)) });
+  }
+);
+
+app.post(
+  '/api/admin/telegram/webhook',
+  requireAuth,
+  requirePermission('manage_brand_settings'),
+  async (req: AuthRequest, res) => {
+    const status = getTelegramConfigStatus(getBaseAppUrl(req));
+    const result = await registerTelegramWebhook(status.webhookUrl);
+    await recordAuditLog({
+      actor: req.actor!,
+      action: 'telegram.webhook_registered',
+      targetType: 'telegram_bot',
+      targetId: status.botUsername || 'unconfigured',
+      details: { ok: result.ok, webhookUrl: status.webhookUrl, description: result.description },
+      ipAddress: getClientIp(req),
+    });
+    if (!result.ok) {
+      return res.status(400).json({ error: result.description || 'Could not register Telegram webhook.', status });
+    }
+    return res.json({ ok: true, description: result.description, status });
+  }
+);
+
+app.get(
   '/api/admin/settings',
   requireAuth,
   requirePermission('manage_brand_settings'),
@@ -3827,7 +4097,7 @@ async function injectCreatorSeoMeta(html: string, req: Request): Promise<string>
   if (!singleSegmentMatch) return html;
 
   const candidateSlug = singleSegmentMatch[1].toLowerCase();
-  if (candidateSlug === 'admin' || candidateSlug === 'payment') {
+  if (candidateSlug === 'admin' || candidateSlug === 'payment' || candidateSlug === 'policy' || candidateSlug === 'refund-policy') {
     return html.replace(
       '</head>',
       '    <meta name="robots" content="noindex, nofollow" />\n  </head>'

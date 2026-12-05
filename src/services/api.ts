@@ -14,6 +14,7 @@ import type {
   SupportedCurrencyDTO,
   SupporterDetailDTO,
   SupporterSummaryDTO,
+  TelegramPublicDiscoveryDTO,
   TransactionNoteDTO,
 } from '../types/index.ts';
 
@@ -34,7 +35,7 @@ async function parseJson<T>(res: Response): Promise<T> {
 
 export async function fetchPublicBootstrap(): Promise<{
   brand: BrandConfig;
-  creators: PublicCreatorSummary[];
+  telegram: TelegramPublicDiscoveryDTO;
 }> {
   const res = await fetch('/api/public/bootstrap');
   return parseJson(res);
@@ -59,6 +60,8 @@ export interface InitializePaymentPayload {
   isAnonymous?: boolean;
   message?: string;
   recoveryFromReference?: string;
+  acknowledgementAccepted: boolean;
+  acknowledgementPolicyVersion?: string;
 }
 
 export interface InitializePaymentResponse {
@@ -75,6 +78,7 @@ export interface InitializePaymentResponse {
   pricingMode?: 'fixed' | 'customer_set';
   attributionMode?: string;
   callbackUrl?: string;
+  cancelToken?: string;
   verificationModel?: string;
   amountMinor: number;
   currencyCode: string;
@@ -189,9 +193,11 @@ export async function verifyPaymentByReference(
   return parseJson(res);
 }
 
-export async function cancelPendingPayment(reference: string) {
+export async function cancelPendingPayment(reference: string, cancelToken?: string) {
   const res = await fetch(`/api/payments/${encodeURIComponent(reference)}/cancel`, {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cancelToken: cancelToken || '' }),
   });
   return parseJson<{ reference: string; status: string }>(res);
 }
@@ -231,6 +237,15 @@ export function createAdminApi(getToken: () => Promise<string | null>) {
         headers: await authHeaders(),
       });
       return parseJson(res);
+    },
+
+    async checkCreatorSlug(slug: string, excludeId?: number) {
+      const qs = new URLSearchParams({ slug });
+      if (excludeId) qs.set('excludeId', String(excludeId));
+      const res = await fetch(`/api/admin/creators/check-slug?${qs.toString()}`, {
+        headers: await authHeaders(),
+      });
+      return parseJson<{ available: boolean; normalized: string; reason?: string }>(res);
     },
 
     async getCreators(): Promise<{ creators: AdminCreatorDTO[] }> {
@@ -696,6 +711,41 @@ export function createAdminApi(getToken: () => Promise<string | null>) {
         body: JSON.stringify(payload),
       });
       return parseJson<{ brand: BrandConfig }>(res);
+    },
+
+    async getTelegramStatus() {
+      const res = await fetch('/api/admin/telegram/status', {
+        headers: await authHeaders(),
+      });
+      return parseJson<{
+        telegram: {
+          tokenPresent: boolean;
+          webhookSecretPresent: boolean;
+          botUsername: string | null;
+          botUrl: string | null;
+          webhookUrl: string;
+          operational: boolean;
+        };
+      }>(res);
+    },
+
+    async registerTelegramWebhook() {
+      const res = await fetch('/api/admin/telegram/webhook', {
+        method: 'POST',
+        headers: await authHeaders(),
+      });
+      return parseJson<{
+        ok: boolean;
+        description?: string;
+        status: {
+          tokenPresent: boolean;
+          webhookSecretPresent: boolean;
+          botUsername: string | null;
+          botUrl: string | null;
+          webhookUrl: string;
+          operational: boolean;
+        };
+      }>(res);
     },
   };
 }
