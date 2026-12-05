@@ -1,0 +1,6 @@
+{
+  "name": "Gratilo",
+  "description": "Gratilo (gratilo.co.ke) — Premium centrally managed multi-creator tipping and appreciation platform with individual creator pages, dynamic multi-currency Paystack & PayPal checkout, and role-based owner/staff management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

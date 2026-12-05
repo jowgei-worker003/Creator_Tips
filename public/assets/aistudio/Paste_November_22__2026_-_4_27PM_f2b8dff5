@@ -1,0 +1,468 @@
+Gratilo
+Gemini 4 Neon
+Ran for 3m 33s
+Edited 3 files
+src/pages/PaymentCallbackPage.tsx
+src/features/admin/AdminTransactionsTab.tsx
+src/features/admin/AdminOverviewTab.tsx
+Agent task interrupted by server restart.
+I made some changes.
+Checkpoint
+There was an unexpected error. Finish what you were doing.
+Gemini 4 Neon
+Ran for 18m 1s
+
+Action history
+Here are key actions taken for the app:
+
+Edited 2 files
+README.md
+tests/unit/gratilo.test.ts
+Built
+Used browser, took 3 screenshots
+
+
+
+Gratilo has been updated to a PayPal Business Checkout (Official REST Orders API v2) integration with full server-side capture verification and official webhook signature validation. All PayPal.Me URL fields and manual/unverified workflows have been removed, and the existing Paystack integration has been preserved intact.
+What Changed
+PayPal REST Orders API v2 Checkout: Selecting PayPal on any creator page creates a pending record in PostgreSQL (tip_transactions), calls PayPal's official POST /v2/checkout/orders endpoint (intent: "CAPTURE", PayPal-Request-Id idempotency key), links the PayPal Order ID to provider_reference, and redirects the supporter to PayPal's hosted approval page.
+Server-Side Capture & Independent Verification: When PayPal returns the supporter to /payment/callback, the backend never trusts browser return parameters. It independently inspects the order (GET /v2/checkout/orders/:id), captures approved orders (POST /v2/checkout/orders/:id/capture), and only marks a tip succeeded once PayPal confirms COMPLETED with an exact minor-unit amount and currency match. Cancelled returns (cancelled=1) cleanly transition pending records to cancelled.
+Official PayPal Webhook Handler (POST /api/webhooks/paypal):
+Verifies every incoming event via PayPal's official POST /v1/notifications/verify-webhook-signature API using PAYPAL_WEBHOOK_ID and all five paypal-* transmission headers.
+Deduplicates events atomically via payment_events.provider_event_id, prevents status downgrades on already-completed or refunded tips, and independently checks captures via GET /v2/payments/captures/:id.
+Handles PAYMENT.CAPTURE.COMPLETED, CHECKOUT.ORDER.APPROVED (auto-captures if the supporter closed the browser before returning), PAYMENT.CAPTURE.DENIED / DECLINED, and PAYMENT.CAPTURE.REFUNDED / REVERSED.
+Unified Admin Console: Admin → Payments now shows the PayPal REST API credential status checklist (PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_WEBHOOK_ID, PAYPAL_MODE), a copyable PayPal webhook URL, and a live Test PayPal API Connection check. Admin → Transactions supports server-side Reconcile on both Paystack and PayPal pending tips.
+Required Environment Variables (What Goes Where)
+Add these four server-side secrets in your environment settings (never expose them in frontend code):
+Environment Variable	Exact Value to Use	Notes
+PAYPAL_CLIENT_ID	Live Client ID from your PayPal Developer Dashboard app basic_Gradilo	Kept server-side only
+PAYPAL_CLIENT_SECRET	Live Client Secret from your PayPal Developer Dashboard app basic_Gradilo	Never sent to the browser or stored in DB
+PAYPAL_MODE	live	Routes API calls to https://api-m.paypal.com (use sandbox only if testing sandbox credentials)
+PAYPAL_WEBHOOK_ID	REST Webhook ID generated after registering the webhook URL below	Leave blank until Step 2 below. Do not paste your Client ID, Client Secret, or legacy NVP/SOAP API credentials here.
+(Your PayPal account email address is not needed as an environment variable because PayPal REST Orders v2 authenticates directly to your basic_Gradilo merchant account using OAuth2 Client ID + Client Secret.)
+Step-by-Step: Registering Your PayPal REST Webhook URL
+Your webhook endpoint is already live and rejects unverified payloads until PAYPAL_WEBHOOK_ID is configured. Register the public HTTPS URL matching the environment you are using:
+Current AI Studio Preview URL (for testing now):
+https://ais-dev-jzdns3kjykmopsaez6kmuw-891267692586.europe-west2.run.app/api/webhooks/paypal
+Production Custom Domain URL (once deployed on gratilo.co.ke):
+https://gratilo.co.ke/api/webhooks/paypal
+In the PayPal Developer Dashboard:
+Switch to Live mode and open Apps & Credentials → basic_Gradilo.
+Scroll to Live Webhooks and click Add Webhook.
+Paste the exact HTTPS webhook URL above.
+Select these exact event types:
+PAYMENT.CAPTURE.COMPLETED
+PAYMENT.CAPTURE.DENIED
+PAYMENT.CAPTURE.REFUNDED
+CHECKOUT.ORDER.APPROVED
+Click Save. PayPal will display a newly generated Webhook ID (an alphanumeric ID shown right under the saved webhook row).
+Copy that generated Webhook ID into your PAYPAL_WEBHOOK_ID environment variable, then click Test PayPal API Connection in Admin → Payments.
+Security Safeguards Verified
+Credentials stay strictly on the server: PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, and PAYPAL_WEBHOOK_ID are read only from server process.env and never appear in client bundles, API responses, or database records.
+Official webhook verification & replay protection: Incoming PayPal webhooks require valid PayPal HTTPS certificate URLs, a configured PAYPAL_WEBHOOK_ID, and a SUCCESS response from PayPal's signature verification API before processing; duplicate events are ignored atomically via unique event IDs, and completed payments cannot be downgraded.
+Independent amount & currency enforcement: Neither client return URLs nor webhook payloads alone can mark a payment succeeded—the backend independently verifies the completed capture with PayPal and confirms the exact minor-unit amount and currency match the database record.
+Verification Summary
+Unit Tests: 14/14 passed (including PayPal live/sandbox endpoint resolution, exact minor-unit serialization/parsing, capture amount/currency verification, status downgrade guards, webhook header & cert_url allowlist validation, missing PAYPAL_WEBHOOK_ID rejection, plus all existing Paystack HMAC-SHA512 and RBAC tests).
+Build & Typecheck: Production build and TypeScript check passed with zero errors.
+Live API & Browser Checks (Mobile 390×844):
+Verified POST /api/webhooks/paypal rejects forged and unconfigured webhook payloads (401) and POST /api/webhooks/paystack continues rejecting invalid HMAC signatures (401).
+Verified Paystack live checkout initialization still succeeds cleanly without regression.
+Verified on /sarah (mobile 390×844, zero console errors, zero horizontal overflow) that selecting PayPal switches to PayPal's enabled currencies (USD, GBP, EUR, CAD), creates a pending server-verified record with no PayPal.Me UI, and navigates cleanly to /payment/callback. All synthetic test rows were cleaned from PostgreSQL afterward.
+Pending Your Credentials: Live PayPal OAuth2 token exchange, order creation redirect to paypal.com, and live webhook delivery could not be executed until you add PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_MODE=live, and (after registering the webhook URL) PAYPAL_WEBHOOK_ID.
+Checkpoint
+ADDITIONAL UI/UX IMPROVEMENTS — CREATOR IMAGE MANAGEMENT & PAYMENT PAGE
+I have some additional changes I want implemented in the existing Gradilo application. These changes should be integrated into the current build without interrupting or undoing the PayPal REST API integration currently being implemented.
+CREATOR PROFILE IMAGE MANAGEMENT
+I want a proper image management feature for every creator/model profile.
+Currently, the application displays some images, but I need the ability to manage these images myself.
+Implement the following:
+Allow the administrator to upload between 1 and 5 images for each creator.
+Allow the administrator to remove any existing image.
+Allow the administrator to replace an existing image with a new upload.
+Allow the administrator to add additional images without replacing the entire gallery.
+Display image previews before saving.
+Allow the administrator to select which image should be the creator's primary/profile image.
+Allow the administrator to rearrange the gallery images.
+Provide a clear delete/remove control for each image.
+Ask for confirmation before permanently deleting an image.
+Ensure image uploads are saved to Supabase Storage and correctly associated with the relevant creator profile.
+The administrator must have complete control over each creator's gallery.
+Do not permanently hardcode demonstration images or make it impossible to replace them. Existing placeholder images should be removable.
+The public creator page should display the selected primary image appropriately, with the remaining images in a clean, swipeable gallery further down the page.
+Maintain the existing limit of a minimum of 1 and maximum of 5 images per creator.
+PAYMENT PAGE — REMOVE UNNECESSARY SETTLEMENT INFORMATION
+Currently, the payment page displays wording similar to:
+"Charged in USD, settled by merchant in KES."
+I do not want customers to see the merchant's settlement currency or internal settlement information.
+Remove all customer-facing references to:
+Settled by merchant in KES.
+Merchant settlement currency.
+Internal currency conversion and settlement explanations.
+Other unnecessary technical payment information.
+The customer should simply see the currency and amount they have selected and the final amount they are expected to pay.
+For example:
+"You're sending $10 USD."
+Keep the checkout transparent about the actual amount charged. Do not hide additional fees or change the selected amount without clearly informing the customer.
+REARRANGE THE CURRENCY SELECTOR
+Change the currency selector in the payment amount section.
+The current order needs to change.
+Use this exact order:
+USD — US Dollar
+EUR — Euro
+GBP — British Pound
+KES — Kenyan Shilling
+KES must appear last.
+Make the currency selector visually attractive, modern, compact and easy to use on mobile devices.
+Ensure that:
+Selecting a currency updates the displayed tip amounts.
+The selected currency is clearly highlighted.
+The selected currency is preserved throughout checkout.
+Paystack and PayPal payment processing receive the correct currency.
+Only currencies supported by the selected payment provider are offered for that payment method.
+No currency is silently converted or misrepresented.
+DESIGN AND IMPLEMENTATION QUALITY
+Keep Gradilo's existing visual identity and design direction.
+Do not redesign unrelated pages or remove existing functionality.
+The improvements should feel like part of the original application, not additional features bolted onto it.
+Make the administrator image-management interface intuitive, even for someone who is not technically experienced.
+After implementation:
+Test uploading, replacing, deleting and rearranging images.
+Test the minimum and maximum image limits.
+Test all four currency selections.
+Test the payment amount display.
+Verify that Paystack and PayPal integrations remain functional.
+Verify mobile responsiveness.
+Implement these changes fully. Do not merely add buttons that look functional without connecting them to the actual backend.
+GRADILO — MASTER ADMIN DASHBOARD, TRANSACTION MANAGEMENT & PAYMENT EXPERIENCE UPGRADE
+IMPORTANT: This is an additional development instruction for the existing Gradilo application.
+Do not rebuild the application from scratch. Inspect the existing codebase, database, payment architecture, Supabase integration, Paystack integration and PayPal REST API integration before making changes.
+The objective is to transform Gradilo's administration dashboard into a genuinely useful financial and operational management platform.
+The current dashboard displays some basic statistics, including:
+Number of creators.
+Total gross tips.
+Gross tips today.
+Gross tips this month.
+Number of verified payments.
+However, these figures are not sufficiently useful without the underlying transaction records.
+For example, I can see that Sarah has two verified tips, but when I click on the figure, I cannot see the actual transactions, identify the people who made the payments, or inspect the payment details.
+This must be resolved.
+COMPLETE TRANSACTION HISTORY
+Build a dedicated Transaction Management section accessible to the Master Administrator.
+Every transaction must have an individual, inspectable record.
+The transaction history should display:
+Transaction date and exact time.
+Transaction status.
+Creator/model who received the tip.
+Name of the person who sent the tip, when provided.
+Tip amount.
+Currency.
+Payment provider (Paystack or PayPal).
+Payment method, where available.
+Unique transaction reference.
+Provider transaction ID.
+Payment verification status.
+Any available customer message or note.
+Refund status, if applicable.
+Create a clean, searchable transaction table.
+Provide filtering by:
+Date range.
+Creator.
+Payment provider.
+Currency.
+Transaction status.
+Verified payments.
+Pending payments.
+Failed payments.
+Refunded payments.
+Include pagination and useful sorting options.
+A transaction must be clickable.
+Clicking it should open a detailed transaction page or drawer containing all available information about that particular payment.
+Do not create a transaction table that only displays summary figures without functional drill-down.
+PAYER / CUSTOMER IDENTIFICATION
+I need to identify the people making payments.
+Currently, the system does not adequately show who is sending tips.
+Improve the tipping checkout experience to optionally collect:
+Customer name.
+Customer email address.
+Optional personal message to the creator.
+Do not require a phone number unless a particular payment provider genuinely requires it.
+Allow customers to make anonymous tips if the existing product experience supports that option.
+When a customer provides their name, save it against the corresponding transaction.
+Display that name in:
+Transaction history.
+Individual transaction details.
+Creator payment reports.
+Master Administrator dashboard.
+Relevant customer follow-up records.
+When the payment provider returns verified payer information, retain the provider-confirmed information separately from the name entered on the website.
+Do not invent a customer's identity when the provider does not supply it.
+Where no name is available, display a sensible label such as "Anonymous supporter".
+Do not expose private customer email addresses or other personal information on public creator pages.
+INDIVIDUAL TRANSACTION VERIFICATION
+Every payment marked as verified must have an inspectable verification record.
+Implement proper verification for both payment providers.
+PAYSTACK:
+Verify transactions using the official Paystack transaction verification API.
+Confirm the transaction amount.
+Confirm the transaction currency.
+Confirm the transaction reference.
+Confirm the successful payment status.
+Match the transaction to the correct creator and internal payment record.
+Process Paystack webhook notifications securely.
+PAYPAL:
+Verify payment completion through the PayPal Orders API.
+Verify webhook signatures using PayPal's official verification process.
+Confirm the captured amount and currency.
+Match the PayPal order and capture IDs to the correct internal payment record.
+Process relevant completed, pending, refunded and reversed payment events.
+IMPORTANT:
+Never mark a transaction as verified merely because:
+A customer returned to the website.
+A customer submitted a payment reference.
+A browser reported a successful redirect.
+A webhook notification arrived without successful signature verification.
+Only independently verified payment events should result in successful payment status.
+Prevent duplicate webhook processing and duplicate transaction records.
+Maintain a reliable audit trail of verification events.
+MASTER ADMINISTRATOR TRANSACTION DETAILS
+When I open an individual transaction, I want a comprehensive view.
+Display the following sections:
+CUSTOMER INFORMATION
+Customer name.
+Customer email, when available.
+Customer message.
+Anonymous status, if applicable.
+CREATOR INFORMATION
+Creator name.
+Creator profile.
+Creator identifier.
+PAYMENT INFORMATION
+Amount.
+Currency.
+Payment provider.
+Payment method.
+Payment status.
+Payment reference.
+Provider transaction ID.
+Transaction date.
+Completion date.
+VERIFICATION INFORMATION
+Verification result.
+Verification timestamp.
+Provider confirmation.
+Webhook event reference, when available.
+ADMINISTRATIVE ACTIONS
+View transaction.
+Refresh verification status through a secure server-side process.
+Add an internal administrative note.
+View transaction audit history.
+Flag a transaction for investigation.
+Export transaction information.
+Never allow an administrator to manually change an unsuccessful payment into a verified payment without actual provider confirmation.
+All administrative actions must be recorded.
+REDESIGN THE MAIN ADMIN OVERVIEW
+The current overview looks attractive, but it is too basic.
+I want a professional financial dashboard that gives me a meaningful understanding of Gradilo's performance.
+Create a richer dashboard with the following sections.
+A. Platform-wide financial statistics
+Display:
+Total gross tips today.
+Total gross tips this week.
+Total gross tips this month.
+Total gross tips all time.
+Total verified payments.
+Total pending payments.
+Total failed payments.
+Total refunded or reversed payments.
+Average tip amount.
+Number of unique supporters.
+Number of active creators.
+Every figure must be calculated from actual database records.
+Provide appropriate date filters.
+B. Revenue performance
+Add a visual chart showing financial performance over time.
+Allow switching between:
+Today.
+Last 7 days.
+Last 30 days.
+This month.
+Last month.
+Last 12 months.
+Custom date range.
+Allow viewing performance by currency.
+Never combine different currencies into one misleading total.
+Where a consolidated reporting currency is required, clearly distinguish actual amounts from converted reporting estimates and use documented exchange rates.
+C. Creator performance
+Create a dedicated creator performance section.
+For every creator, display:
+Creator name and profile image.
+Total gross tips.
+Gross tips today.
+Gross tips this month.
+Total verified transactions.
+Pending transactions.
+Failed transactions.
+Number of unique supporters.
+Average tip amount.
+Most recent tip.
+Performance trend.
+Allow me to click any creator and open a detailed creator analytics page.
+That page should contain the creator's complete transaction history and financial performance.
+For example, when I click Sarah's two verified tips, I must see the two actual transaction records.
+The same functionality must work for every creator.
+D. Payment provider performance
+Create a payment-provider breakdown.
+Show:
+Paystack transactions.
+PayPal transactions.
+Successful payments by provider.
+Pending payments by provider.
+Failed payments by provider.
+Total transaction volume by provider and currency.
+This will help me understand which payment methods customers actually use.
+E. Recent activity
+Add a live or regularly refreshed recent activity section.
+Show the latest payment events, including:
+New tip received.
+Payment successfully verified.
+Payment pending.
+Payment failed.
+Refund processed.
+Webhook verification failure.
+Each activity item should link to its corresponding transaction.
+IMPROVE PAYSTACK PAYMENT DESCRIPTIONS AND REFERENCES
+There is another issue with the current Paystack integration.
+The payment information currently contains extremely long and awkward descriptions.
+An example of what I have encountered is wording similar to:
+"Payment of 100 from recipient plus GRT-SARAH-MWR8YLA4-F0A47D93@gratilo.co.ke"
+This is unnecessarily complicated and does not look professional.
+Investigate exactly which field generates this description.
+Distinguish between:
+Internal transaction reference.
+Paystack transaction description.
+Customer-facing checkout description.
+Card or bank statement descriptor.
+Internal creator and customer identification.
+Do not treat these as interchangeable fields.
+Implement a cleaner, professional naming structure wherever the payment provider permits it.
+For example:
+"Gradilo Tip - Sarah"
+Where the provider supports a separate transaction description, use a concise description such as:
+"Tip for Sarah"
+The customer-facing experience should identify Gradilo and the relevant creator without displaying unnecessarily long technical identifiers.
+IMPORTANT REFERENCE REQUIREMENT:
+Every transaction must still retain a unique, unpredictable internal reference and the original provider reference.
+Do not remove unique references or reuse references just to make the description look attractive.
+Use separate fields for:
+internal_transaction_id
+internal_transaction_reference
+provider_transaction_reference
+provider_transaction_id
+payment_description
+creator_id
+payer_id, where available
+The administrator interface should display human-readable descriptions while retaining the technical identifiers in the detailed transaction record.
+Investigate Paystack's supported transaction description and statement descriptor capabilities before changing them.
+Do not promise that a bank or card statement will display a particular name unless Paystack explicitly supports that configuration.
+CUSTOMER FOLLOW-UP AND SUPPORTER RECORDS
+Create an administrative customer/supporter directory.
+This should allow the Master Administrator to see supporters who have made payments.
+Where the customer has provided their details, display:
+Name.
+Email address.
+Number of transactions.
+Total amount contributed, grouped by currency.
+Most recent transaction.
+Creators they have supported.
+Allow me to open a supporter record and view their transaction history.
+Provide a way to add internal notes for customer follow-up.
+Do not create duplicate supporter records unnecessarily. Use normalized email matching where appropriate, while accounting for anonymous payments and shared email addresses.
+Protect customer information through appropriate administrator permissions.
+MASTER ADMINISTRATOR PERMISSIONS
+The Master Administrator must have comprehensive access to:
+All creators.
+All transactions.
+All customer/supporter records.
+All financial analytics.
+All payment provider information.
+All verification records.
+All administrative audit logs.
+All exports and reports.
+Staff members should only access functionality explicitly granted to them.
+A staff member managing a creator must not automatically receive unrestricted access to all platform financial information or customer records.
+Implement role-based access control and enforce permissions on the backend, not merely by hiding frontend buttons.
+REPORTING AND EXPORTS
+Allow the Master Administrator to export:
+Complete transaction history.
+Creator-specific transaction history.
+Daily financial reports.
+Monthly financial reports.
+Payment provider reports.
+Failed payment reports.
+Refund reports.
+Supporter records.
+Provide CSV exports and a clean printable report.
+Respect the selected date range and currency filters.
+DATABASE AND SECURITY REQUIREMENTS
+Inspect the existing Supabase database before making schema changes.
+Extend existing tables where appropriate rather than creating duplicate or conflicting transaction systems.
+Ensure proper relationships between:
+Creators.
+Supporters/customers.
+Transactions.
+Payment providers.
+Webhook events.
+Verification records.
+Administrative users.
+Audit logs.
+Use database constraints and indexes where appropriate.
+Ensure:
+Supabase Row Level Security is correctly configured.
+Sensitive payment credentials remain server-side.
+No private payment information is exposed to public creator pages.
+Payment status changes are controlled by trusted backend operations.
+Webhook processing is idempotent.
+Administrative actions are auditable.
+Never store full card numbers, CVVs, PayPal passwords or other unnecessary sensitive payment credentials.
+DESIGN EXPECTATIONS
+The dashboard must feel like a real financial administration platform.
+Avoid generic AI-generated dashboard layouts and meaningless decorative charts.
+Prioritize:
+Clear financial hierarchy.
+Readable transaction tables.
+Useful filters.
+Meaningful statistics.
+Fast navigation.
+Clickable figures that lead to the underlying records.
+Responsive layouts for mobile and desktop.
+Professional typography.
+Consistent styling with Gradilo's existing brand.
+The dashboard should be useful on my phone as well as on a laptop.
+IMPLEMENTATION AND ACCEPTANCE TESTS
+Do not stop after changing the frontend.
+Implement the complete database, backend, payment verification and user-interface functionality.
+Before declaring completion, test the following:
+A verified Paystack payment appears in transaction history.
+Opening that transaction displays its full details.
+The creator's verified payment count links to the actual transactions.
+The payer's name appears when provided.
+Anonymous payments are correctly labelled.
+Paystack payment descriptions are cleaned up where supported.
+PayPal payments appear in the same unified transaction system.
+PayPal webhook events are independently verified.
+Failed payments are not counted as successful tips.
+Duplicate webhook events do not create duplicate transactions.
+Creator performance statistics match actual transaction records.
+Currency totals are never incorrectly combined.
+Filters and date ranges work.
+CSV exports contain the correct transaction records.
+Staff permissions are enforced correctly.
+Existing Paystack functionality remains intact.
+The new PayPal integration remains intact.
+Run database checks, automated tests and realistic sandbox payment tests.
+Do not use fabricated transactions or demonstration figures to make the dashboard appear populated.
+If a feature cannot be implemented because an existing database field, provider capability or credential is missing, identify the exact blocker rather than pretending it works.
+FINAL OBJECTIVE:
+Gradilo should become a platform where the Master Administrator can understand every payment, identify every known supporter, inspect every verified transaction, compare creator performance, investigate failed payments and monitor the financial health of the entire platform.
+I do not want a dashboard that merely tells me how much money has been received.
+I want a dashboard that allows me to understand exactly where that money came from, which creator it was intended for, who sent it, which payment provider processed it and whether the transaction has genuinely been verified.

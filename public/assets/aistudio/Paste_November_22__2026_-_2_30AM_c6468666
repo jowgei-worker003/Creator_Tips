@@ -1,0 +1,1137 @@
+MASTER ENGINEERING DIRECTIVE
+
+Build a Premium Multi-Creator Tipping & Appreciation Platform — Production-Ready Implementation
+
+ROLE: You are the principal software architect, senior full-stack engineer, UI/UX designer, payment integration engineer, database architect, security engineer and QA lead responsible for delivering this product.
+
+MISSION: Design, engineer, test and deploy a complete, polished, functional, mobile-first creator tipping platform. This is a real software product, not a demonstration, prototype, landing-page mockup or static design.
+
+You are expected to take ownership of the engineering process from initial project inspection through implementation, testing, deployment and final verification.
+
+Do not stop after generating a design. Build the complete application.
+
+---
+
+PART 1 — UNDERSTAND THE BUSINESS EXACTLY
+
+We are building a centrally managed tipping and appreciation platform.
+
+The platform owner manages multiple creator/model profiles. Each creator has an individual public page and a unique shareable link.
+
+Example:
+
+- "domain.com/sarah"
+- "domain.com/sierra"
+- "domain.com/jessica"
+- "domain.com/bella"
+
+These are individual creator pages within ONE website.
+
+The platform owner controls the entire platform and receives payments through the owner's approved central payment account.
+
+Creators do not have independent payment accounts, wallets, withdrawal functionality or public registration.
+
+The platform must support authorized staff members who can help manage creator profiles, according to permissions granted by the administrator.
+
+Business model
+
+A visitor receives a creator's personal link.
+
+They open that page and can:
+
+1. See the particular creator they came to appreciate.
+2. Read a short introduction.
+3. Choose how they want to show appreciation.
+4. Select an amount.
+5. Select an available currency.
+6. Enter an optional personal message.
+7. Complete the payment.
+8. Receive a successful payment confirmation.
+
+The platform is exclusively responsible for the tipping experience.
+
+Content distribution remains external, for example on Telegram or other independent platforms.
+
+Do not build:
+
+- Content subscriptions.
+- PPV functionality.
+- Content unlocking.
+- Paid image downloads.
+- Messaging systems.
+- Fan memberships.
+- Creator wallets.
+- Creator withdrawal systems.
+- Public creator registration.
+- A content-hosting platform.
+
+Do not introduce these features as unnecessary additions.
+
+Keep the product focused.
+
+PART 2 — PRODUCT IDENTITY AND BRAND
+
+We need a completely independent brand.
+
+Do not use:
+
+- Buy Me a Coffee.
+- BaziQ Hue.
+- Any existing personal business branding.
+
+Start by proposing 10 distinctive, premium, memorable brand names.
+
+The brand should communicate:
+
+- Appreciation.
+- Generosity.
+- Personal connection.
+- Gifts.
+- Supporting someone special.
+- Elegance.
+- Simplicity.
+
+Avoid generic startup names, awkward AI-generated names, overly technical names and obvious imitations of existing platforms.
+
+Check name availability and domain availability where tools permit.
+
+Recommend the strongest three names and explain the reasoning briefly.
+
+Do not purchase a domain or make any paid commitment without approval.
+
+Use a configurable temporary brand identity during development so implementation can proceed without waiting for the final domain.
+
+Brand configuration must be centralized so the name, logo, colours, favicon, metadata and contact information can be changed without modifying application logic.
+
+PART 3 — VISUAL DESIGN AND USER EXPERIENCE
+
+This is one of the most important requirements.
+
+The website must look professionally designed by an experienced product design team.
+
+It must NOT look like:
+
+- An ordinary AI-generated website.
+- A generic dashboard template.
+- A basic payment form.
+- A cheap donation website.
+- A copy of Buy Me a Coffee.
+
+Design direction
+
+Create a sophisticated, elegant, modern and emotionally appealing experience.
+
+Use:
+
+- Excellent typography.
+- Beautiful spacing.
+- Carefully selected colours.
+- Subtle transitions.
+- Consistent component styling.
+- Refined buttons.
+- Beautiful cards.
+- Excellent visual hierarchy.
+- High-quality image presentation.
+
+Avoid:
+
+- Excessive gradients.
+- Excessive glassmorphism.
+- Unnecessary animations.
+- Oversized text.
+- Excessive rounded cards everywhere.
+- Random emojis throughout the interface.
+- Unnecessary decorative elements.
+- Crowded layouts.
+
+The design should be consistent across the entire application.
+
+Use a premium visual identity that works particularly well on mobile devices.
+
+Implement responsive layouts for:
+
+- Small Android phones.
+- Large Android phones.
+- Tablets.
+- Desktop screens.
+
+Mobile is the primary design target.
+
+The application must work properly on Android Chrome.
+
+Public creator page — most important interface
+
+When someone opens a creator link, the first screen must immediately communicate who the creator is and how to send appreciation.
+
+The tipping interface must receive visual priority.
+
+Recommended page order:
+
+1. Brand identity and minimal navigation.
+2. Creator name and short introductory text.
+3. Prominent appreciation/tipping interface.
+4. Amount selection.
+5. Currency selection.
+6. Optional appreciation message.
+7. Payment method selection.
+8. Continue/payment button.
+9. Creator biography and information.
+10. Creator image gallery.
+11. Minimal footer.
+
+Do not put a large photograph gallery before the tipping interface.
+
+Do not make visitors scroll through unnecessary information before they can tip.
+
+The page must make the primary action immediately obvious.
+
+Creator images
+
+Each creator must have their own individual image collection.
+
+Support between one and five images per creator.
+
+Five is the absolute maximum.
+
+The administrator or authorized staff member can upload, replace, reorder and delete these images.
+
+Images must belong to the correct creator profile.
+
+Never accidentally display Sarah's images on Sierra's page.
+
+Image presentation
+
+The creator's primary profile photograph can appear near their name.
+
+The remaining photographs should appear in a visually attractive gallery further down the page.
+
+Use:
+
+- Swipeable mobile gallery or carousel.
+- Smooth transitions.
+- Appropriate image aspect ratios.
+- Proper image cropping.
+- Lazy loading.
+- Responsive image sizing.
+- Optimized image delivery.
+- Image loading placeholders.
+- Graceful fallback when an image fails to load.
+
+Do not make the gallery excessively large or distracting.
+
+The purpose of these photographs is to help visitors recognize and appreciate the creator, not to turn the website into a content library.
+
+Image management
+
+The admin interface must make image management easy.
+
+Provide:
+
+- Image upload.
+- Image preview.
+- Primary image selection.
+- Image reordering.
+- Image replacement.
+- Image deletion.
+- Image count indicator.
+- Maximum five-image enforcement.
+
+Validate image types and sizes.
+
+Store images in appropriately secured storage and use optimized public delivery for approved profile photographs.
+
+Never expose private storage credentials in frontend code.
+
+PART 4 — TIPPING EXPERIENCE
+
+Build a flexible tipping interface.
+
+The wording must be warm, natural and appealing.
+
+Do not permanently restrict the platform to a single phrase such as "Tip".
+
+The administrator should be able to configure the wording and appreciation categories.
+
+Suggested examples include:
+
+- Send some love.
+- Show appreciation.
+- Buy me lunch.
+- Send a little gift.
+- Make my day.
+- Surprise me.
+- A little something special.
+- Treat me.
+- Send a smile.
+- Brighten my day.
+- Just because.
+- Make someone happy.
+
+These are examples, not mandatory fixed categories.
+
+The administrator must be able to create, edit, reorder and deactivate appreciation categories.
+
+Each category may have:
+
+- Name.
+- Short description.
+- Optional icon.
+- Suggested amount.
+- Display order.
+- Active/inactive status.
+
+Amount selection
+
+Visitors must be able to:
+
+- Select suggested amounts.
+- Enter a custom amount.
+- See the selected currency.
+- Review the final amount before payment.
+
+Suggested amounts should be configurable globally and individually for each creator.
+
+Custom amounts must respect payment-provider minimums and maximums.
+
+Validate amounts on both frontend and backend.
+
+Never trust an amount submitted by the browser without server-side validation.
+
+Appreciation messages
+
+Allow visitors to optionally leave a message.
+
+Examples:
+
+"Hope you have a beautiful day."
+
+"This is for your lunch."
+
+"Sending you some love."
+
+"Keep smiling."
+
+Provide an anonymous-support option if appropriate.
+
+Messages must be moderated and protected against spam, malicious links and abusive content.
+
+Do not require a message before payment.
+
+PART 5 — MULTI-CURRENCY SUPPORT
+
+Currency support must be dynamic.
+
+Do not hardcode the application to USD.
+
+The system should accommodate every currency genuinely supported by the configured payment provider and merchant account.
+
+Examples include:
+
+- USD.
+- EUR.
+- GBP.
+- CAD.
+- KES.
+- KMF.
+- Other currencies supported by the provider.
+
+The actual list must be determined by the payment provider's current capabilities and the merchant account's enabled settings.
+
+The currency selector should display only currencies that can actually be processed for the selected payment method.
+
+Do not display currencies simply because they exist in an ISO currency list.
+
+Use an ISO 4217 currency registry for formatting and validation.
+
+Respect:
+
+- Currency decimal precision.
+- Currency symbols.
+- Currency-specific formatting.
+- Payment-provider minimum amounts.
+- Payment-provider maximum amounts.
+
+Distinguish between:
+
+1. Fan payment currency.
+2. Provider processing currency.
+3. Merchant settlement currency.
+
+Do not silently convert or change the amount the fan selects.
+
+Where conversion is necessary, show the relevant information clearly.
+
+PART 6 — PAYMENT ARCHITECTURE
+
+Payment integration must be reliable, secure and maintainable.
+
+The owner already has a Paystack account associated with Kenyan business operations.
+
+Start by investigating the current Paystack merchant account capabilities and the payment APIs available to it.
+
+Do not assume every currency or payment method is automatically enabled.
+
+Implement Paystack through a dedicated backend payment integration module.
+
+The system should be designed so additional approved payment providers can be integrated later without rebuilding the entire application.
+
+Paystack integration
+
+Where supported and approved for this business model:
+
+Implement:
+
+- Transaction initialization.
+- Hosted checkout or supported payment API.
+- Transaction reference generation.
+- Transaction verification.
+- Webhook handling.
+- Currency validation.
+- Amount validation.
+- Payment status tracking.
+- Successful payment confirmation.
+- Failed payment handling.
+- Cancelled payment handling.
+- Pending payment handling.
+- Refund status tracking.
+- Transaction reconciliation.
+
+Never expose secret API keys in frontend code.
+
+Use environment secrets.
+
+Never accept a successful payment merely because the browser returns to a success URL.
+
+A transaction becomes successful only after trusted server-side verification.
+
+Implement webhook signature verification using the official provider requirements.
+
+Prevent duplicate payment processing through idempotency and transaction-reference checks.
+
+PayPal
+
+Treat PayPal as an optional additional payment method.
+
+The owner may configure an approved PayPal payment link or supported PayPal integration.
+
+Do not invent API credentials or pretend an external PayPal link provides automated transaction verification.
+
+Clearly distinguish externally completed payments from payments verified through an integrated API.
+
+Do not activate a payment method until its configuration has been tested.
+
+Payment configuration
+
+Create a private admin section for:
+
+- Provider status.
+- Public provider configuration.
+- Currency availability.
+- Payment method availability.
+- Test/live mode.
+- Webhook configuration status.
+- Integration health.
+
+Never allow staff members to view or retrieve private payment secret keys.
+
+Only the administrator should manage sensitive payment configuration.
+
+Use only provider capabilities and business activities approved for the actual merchant account. Do not bypass provider restrictions or misrepresent the business.
+
+PART 7 — CREATOR MANAGEMENT
+
+The platform owner is the primary administrator.
+
+Trusted staff members can receive delegated permissions.
+
+There is no public creator registration.
+
+Creator creation
+
+The administrator should have a prominent:
+
+ADD NEW CREATOR
+
+button.
+
+Creating a profile should be straightforward.
+
+Required fields:
+
+- Creator name.
+- Unique username/slug.
+- Profile photograph.
+- Short biography.
+- Optional additional profile information.
+- One to five photographs.
+- Page active/inactive status.
+
+Optional fields:
+
+- Welcome message.
+- Preferred appreciation wording.
+- Suggested amounts.
+- Custom appreciation categories.
+- Social links, if desired.
+
+Generate the public URL automatically.
+
+Example:
+
+"https://yourdomain.com/sarah"
+
+Check slug uniqueness before saving.
+
+Provide a copy-link action.
+
+Provide a preview-page action.
+
+Creator management operations
+
+Support:
+
+- Create.
+- Edit.
+- View.
+- Preview.
+- Activate.
+- Deactivate.
+- Archive.
+- Restore.
+- Delete with appropriate safeguards.
+
+Deactivating a profile should immediately prevent new tipping attempts.
+
+Historical transaction records must remain intact.
+
+Do not cascade-delete financial records when deleting or archiving a creator.
+
+PART 8 — STAFF MANAGEMENT AND PERMISSIONS
+
+The owner must be able to authorize trusted staff members.
+
+Build role-based access control.
+
+Initial roles:
+
+OWNER / SUPER ADMIN
+
+Full access to:
+
+- All creator profiles.
+- Staff accounts.
+- Payment settings.
+- Transactions.
+- Financial reporting.
+- Platform settings.
+- Security settings.
+- Audit logs.
+
+STAFF / CREATOR MANAGER
+
+Can be granted permission to:
+
+- Create creator profiles.
+- Edit creator profiles.
+- Upload and manage creator images.
+- Update creator descriptions.
+- Generate creator links.
+- View permitted creator information.
+
+Staff permissions must be configurable.
+
+By default, staff must NOT:
+
+- Change payment credentials.
+- Access secret keys.
+- Modify merchant settlement settings.
+- Manage owner accounts.
+- Delete financial records.
+- Access restricted financial information unless specifically authorized.
+
+All important administrative actions must be recorded.
+
+Implement secure authentication.
+
+Protect admin routes.
+
+Do not rely on frontend visibility alone for permissions. Enforce authorization on the backend and in database policies.
+
+PART 9 — ADMIN DASHBOARD
+
+Build a clean, professional dashboard.
+
+The dashboard should provide an overview of platform activity.
+
+Overview
+
+Display:
+
+- Total active creators.
+- Total registered creators.
+- Successful transactions.
+- Total gross tips.
+- Tips received today.
+- Tips received this month.
+- Pending transactions.
+- Failed transactions.
+
+Use actual database data.
+
+Never use hardcoded dashboard figures in production.
+
+Creator performance
+
+Provide a creator-specific breakdown.
+
+For example:
+
+Sarah:
+
+- Successful tips.
+- Total attributed amount.
+- Most recent transaction.
+- Selected currencies.
+
+Sierra:
+
+- Successful tips.
+- Total attributed amount.
+- Most recent transaction.
+- Selected currencies.
+
+These are reporting figures only.
+
+Do not create creator wallets or imply that attributed figures are separate funds held for creators.
+
+Transaction management
+
+Provide:
+
+- Transaction reference.
+- Creator.
+- Amount.
+- Currency.
+- Payment provider.
+- Payment method where available.
+- Date and time.
+- Payment status.
+- Optional message.
+
+Include:
+
+- Search.
+- Filters.
+- Date ranges.
+- Creator filters.
+- Currency filters.
+- Payment status filters.
+- Pagination.
+- CSV export.
+
+Use accurate financial calculations.
+
+Distinguish gross tips, provider fees, refunds and net settlement figures where verified information is available.
+
+PART 10 — DATABASE ENGINEERING
+
+Use Supabase PostgreSQL.
+
+Design a normalized and maintainable schema.
+
+Initial tables should include:
+
+1. "profiles"
+2. "admin_users"
+3. "staff_users"
+4. "roles"
+5. "permissions"
+6. "creator_profiles"
+7. "creator_images"
+8. "appreciation_categories"
+9. "tip_transactions"
+10. "payment_providers"
+11. "payment_events"
+12. "supported_currencies"
+13. "platform_settings"
+14. "audit_logs"
+
+Add any necessary supporting tables where justified.
+
+Database requirements
+
+Implement:
+
+- Primary keys.
+- Foreign keys.
+- Appropriate indexes.
+- Unique constraints.
+- Created timestamps.
+- Updated timestamps.
+- Soft deletion where appropriate.
+- Database migrations.
+- Row-level security.
+- Proper authorization policies.
+
+Every transaction must be attributable to its creator profile.
+
+Every successful payment must have a verified provider reference.
+
+Prevent duplicate transaction records.
+
+Do not allow unauthorized users to read private financial information.
+
+Keep payment secrets outside the database unless there is a specific secure server-side secret-management requirement.
+
+PART 11 — APPLICATION ARCHITECTURE
+
+Recommended stack:
+
+Frontend:
+
+- React.
+- TypeScript.
+- Vite.
+- Modern CSS or Tailwind CSS.
+- Accessible reusable UI components.
+
+Backend:
+
+- Cloudflare Workers.
+- TypeScript.
+- Secure API endpoints.
+
+Database:
+
+- Supabase PostgreSQL.
+
+Authentication:
+
+- Supabase Auth.
+
+Image storage:
+
+- Supabase Storage or another appropriate integrated image-storage solution.
+
+Hosting:
+
+- Cloudflare Workers with a custom domain.
+
+Source control:
+
+- GitHub.
+
+Use stable, maintained package versions.
+
+Avoid unnecessary dependencies.
+
+Keep the codebase modular.
+
+Suggested organization:
+
+"src/"
+
+- "components/"
+- "pages/"
+- "layouts/"
+- "features/creators/"
+- "features/tipping/"
+- "features/payments/"
+- "features/dashboard/"
+- "features/staff/"
+- "services/"
+- "hooks/"
+- "utils/"
+- "types/"
+
+"workers/"
+
+- "api/"
+- "payments/"
+- "webhooks/"
+- "middleware/"
+- "services/"
+
+"supabase/"
+
+- "migrations/"
+- "seed/"
+
+"tests/"
+
+- "unit/"
+- "integration/"
+- "e2e/"
+
+Adapt this organization where a better architecture is justified.
+
+Do not create unnecessary abstractions.
+
+PART 12 — SECURITY AND RELIABILITY
+
+Implement production-quality security.
+
+Requirements:
+
+- Secure authentication.
+- Role-based authorization.
+- Row-level security.
+- Input validation.
+- Output sanitization.
+- Rate limiting.
+- Secure session handling.
+- CSRF protection where applicable.
+- XSS prevention.
+- SQL injection protection.
+- Secure image uploads.
+- Webhook signature verification.
+- Idempotent payment processing.
+- Secure environment variables.
+- Audit logging.
+- Error monitoring.
+- Appropriate privacy protections.
+
+Never place secret credentials in:
+
+- Frontend JavaScript.
+- Public GitHub repositories.
+- Browser storage.
+- Public environment variables.
+- Client-visible API responses.
+
+Create ".env.example" with placeholder variable names only.
+
+Never invent real credentials.
+
+Never commit ".env" files containing secrets.
+
+PART 13 — PERFORMANCE AND MOBILE OPTIMIZATION
+
+The application must be lightweight.
+
+Visitors will frequently open creator links directly from Telegram on mobile networks.
+
+Prioritize:
+
+- Fast initial loading.
+- Optimized images.
+- Lazy loading.
+- Minimal JavaScript.
+- Responsive layouts.
+- Efficient database queries.
+- Caching of appropriate public resources.
+- Good loading states.
+- Graceful network failure handling.
+
+Avoid large unnecessary libraries.
+
+Test the experience on a small Android screen.
+
+A fan should be able to open a link, understand the page and reach the payment checkout without struggling.
+
+PART 14 — SEO AND PUBLIC CREATOR LINKS
+
+Each creator page must have appropriate metadata.
+
+Implement:
+
+- Dynamic page titles.
+- Meta descriptions.
+- Canonical URLs.
+- Open Graph metadata.
+- Social sharing previews.
+- Creator-specific preview images.
+- Appropriate indexing controls.
+
+When someone shares Sarah's link in Telegram, the preview should show Sarah's name, photograph and a short description.
+
+Do not accidentally show the platform homepage preview for every creator.
+
+Ensure creator slugs are unique and stable.
+
+PART 15 — TESTING AND QUALITY ASSURANCE
+
+Do not declare the application complete merely because the homepage loads.
+
+Create meaningful automated tests.
+
+Creator tests
+
+- Create a creator.
+- Edit a creator.
+- Upload images.
+- Reject more than five images.
+- Generate a unique link.
+- Prevent duplicate slugs.
+- Deactivate a creator.
+- Verify correct page rendering.
+
+Tipping tests
+
+- Select an amount.
+- Enter a custom amount.
+- Select a currency.
+- Add a message.
+- Submit a valid payment request.
+- Reject invalid amounts.
+- Reject unsupported currencies.
+
+Payment tests
+
+- Successful payment.
+- Failed payment.
+- Cancelled payment.
+- Pending payment.
+- Invalid webhook.
+- Duplicate webhook.
+- Incorrect payment amount.
+- Incorrect transaction reference.
+- Payment verification failure.
+
+Staff tests
+
+- Authorized staff access.
+- Unauthorized staff access.
+- Permission enforcement.
+- Restricted payment settings.
+- Audit log creation.
+
+Security tests
+
+- Unauthorized admin access.
+- Public access to private records.
+- Secret leakage.
+- Invalid API input.
+- Rate-limit enforcement.
+
+UI tests
+
+- Mobile responsiveness.
+- Image gallery functionality.
+- Navigation.
+- Loading states.
+- Error states.
+- Payment confirmation.
+- Telegram sharing preview.
+
+Provide a test report with:
+
+- Total tests.
+- Passed.
+- Failed.
+- Skipped.
+- Known limitations.
+
+Do not claim a test passed unless it actually ran.
+
+Fix discovered failures before considering a phase complete.
+
+PART 16 — DEPLOYMENT
+
+The user already has accounts with:
+
+- Cloudflare.
+- Supabase.
+
+A new GitHub account and repository will be created because the previous GitHub account was suspended.
+
+Do not assume access to the suspended account.
+
+Deployment sequence
+
+1. Inspect the current development environment.
+2. Create or configure the project.
+3. Configure Supabase.
+4. Apply database migrations.
+5. Configure authentication.
+6. Configure Cloudflare Workers.
+7. Connect the new GitHub repository.
+8. Configure deployment secrets.
+9. Deploy a working staging version.
+10. Test the deployed application.
+11. Configure the final custom domain when available.
+12. Enable production settings only after verification.
+
+The project must have a reproducible deployment process.
+
+Create:
+
+- README.md.
+- ".env.example".
+- Database migration instructions.
+- Deployment instructions.
+- Payment configuration instructions.
+- Admin setup instructions.
+- Backup and recovery documentation.
+
+Do not purchase a domain or paid service without authorization.
+
+Do not deploy unverified payment functionality to production.
+
+PART 17 — DEVELOPMENT EXECUTION RULES
+
+These instructions are mandatory.
+
+The user is working primarily from an Android phone using Google AI Studio and AI-assisted development tools.
+
+Therefore:
+
+1. Keep the development workflow compatible with mobile-based coding.
+2. Avoid instructions that require unnecessary desktop-only operations.
+3. Use the available project tools and integrations where possible.
+4. Provide concise, actionable setup instructions when user intervention is necessary.
+5. Do not repeatedly ask for information that has already been provided.
+6. Do not ask the user to manually implement code that you can implement yourself.
+7. Do not invent account access, API credentials or completed deployments.
+8. Do not overwrite existing project files without inspecting them first.
+9. Preserve working code and functionality.
+10. Use incremental, verifiable implementation.
+11. Maintain a clear record of completed and remaining tasks.
+12. Do not generate enormous disconnected code snippets when you can edit the project directly.
+
+If the environment cannot perform a required action, explain precisely what access or configuration is missing and continue with the work that can be completed.
+
+No fake completion
+
+Never say:
+
+- Fully implemented when only a mockup exists.
+- Payment integration complete when only a button exists.
+- Database complete when only sample data exists.
+- Deployed when deployment has not succeeded.
+- Tests passed when they were not executed.
+
+All claims must correspond to actual implementation and test results.
+
+PART 18 — IMPLEMENTATION STRATEGY
+
+Work through the following stages.
+
+STAGE 1: PROJECT INSPECTION AND PLANNING
+
+Inspect the available development environment.
+
+Determine:
+
+- Available project files.
+- Existing framework.
+- Available integrations.
+- Cloudflare access.
+- Supabase access.
+- GitHub connection options.
+- Available terminal or execution capabilities.
+
+Prepare the project architecture and implementation checklist.
+
+STAGE 2: BRAND AND DESIGN SYSTEM
+
+Develop the proposed brand identity.
+
+Create:
+
+- Colour palette.
+- Typography system.
+- Logo direction.
+- Component styling.
+- Responsive design system.
+
+Implement the actual design system, not just a design proposal.
+
+STAGE 3: APPLICATION FOUNDATION
+
+Implement the frontend, backend, database integration, authentication and routing.
+
+Verify that the application starts and runs correctly.
+
+STAGE 4: CREATOR MANAGEMENT
+
+Implement complete creator profile management, image uploads, individual URLs and staff permissions.
+
+STAGE 5: PUBLIC TIPPING EXPERIENCE
+
+Implement the finished public creator pages, appreciation categories, amount selection, currency selection and checkout preparation.
+
+STAGE 6: PAYMENT ENGINEERING
+
+Integrate the approved provider capabilities.
+
+Implement verification, webhooks, payment records and reconciliation.
+
+STAGE 7: ADMINISTRATION AND REPORTING
+
+Complete the dashboard, creator reporting, transaction management and audit logs.
+
+STAGE 8: QUALITY ASSURANCE
+
+Run the automated tests and resolve failures.
+
+Test the actual application on mobile.
+
+STAGE 9: DEPLOYMENT
+
+Deploy to Cloudflare and verify the live staging application.
+
+Prepare the production configuration.
+
+STAGE 10: FINAL DELIVERY
+
+Provide a proper engineering handover.
+
+Include:
+
+- Architecture summary.
+- Implemented features.
+- Database schema.
+- Repository location.
+- Deployment URL.
+- Required environment variables.
+- Payment configuration status.
+- Test results.
+- Outstanding manual configuration.
+- Production readiness assessment.
+
+---
+
+FINAL DIRECTIVE
+
+Build the application we described.
+
+Do not redesign the business into something else.
+
+Do not introduce unnecessary functionality.
+
+Do not turn a simple tipping experience into a complicated marketplace.
+
+Do not prioritize decorative design over working functionality.
+
+Do not compromise the visual quality to finish faster.
+
+Do not create ten separate websites when one properly engineered application with dynamic creator pages is the correct solution.
+
+Do not hardcode creator information, transaction figures, payment statuses or supported currencies.
+
+Do not fabricate payment integrations.
+
+Do not expose private information.
+
+The finished product must be beautiful, fast, reliable, secure, mobile-first and genuinely usable.
+
+THE SUCCESS CRITERIA:
+
+I should be able to log in as the owner, create Sarah's profile, upload her photographs, write her introduction, configure her appreciation options and generate her unique link.
+
+I should then be able to create Sierra's profile and repeat the process without touching the code.
+
+When a fan opens Sarah's link, they should see Sarah's individual page, not a directory of all creators.
+
+When another fan opens Sierra's link, they should see Sierra's individual page.
+
+Both pages must operate through the same application and approved central payment infrastructure.
+
+Every verified payment must be attributed to the correct creator.
+
+I should be able to authorize trusted staff to manage profiles without giving them access to sensitive payment credentials.
+
+I should be able to manage the entire platform from my phone.
+
+BUILD THE REAL PRODUCT. MAKE EVERY COMPONENT WORK. TEST EVERYTHING. DELIVER A PROFESSIONAL RESULT.
