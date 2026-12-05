@@ -10,6 +10,9 @@ drizzle/
 *.key
 service-account*.json
 .env*
+*.env
+api.env
+Telegram/
 !.env.example
 .aistudio/
 

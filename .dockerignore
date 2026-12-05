@@ -6,6 +6,9 @@ creators/
 uploads/
 drizzle/
 .env*
+*.env
+api.env
+Telegram/
 !.env.example
 *.log
 *.pem
