@@ -4,7 +4,7 @@
   "outputDirectory": "dist",
   "functions": {
     "api/index.ts": {
-      "includeFiles": "dist/**",
+      "includeFiles": "{dist/**,node_modules/jose/**}",
       "maxDuration": 30
     }
   },

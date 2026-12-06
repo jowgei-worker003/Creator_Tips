@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 function resolveFirebaseProjectId(): string {
   if (process.env.FIREBASE_PROJECT_ID) {
@@ -19,11 +18,25 @@ function resolveFirebaseProjectId(): string {
 }
 
 const FIREBASE_PROJECT_ID = resolveFirebaseProjectId();
-const FIREBASE_JWKS = createRemoteJWKSet(
-  new URL(
-    'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'
-  )
-);
+
+let verifierPromise: Promise<{
+  jwks: ReturnType<(typeof import('jose'))['createRemoteJWKSet']>;
+  jwtVerify: (typeof import('jose'))['jwtVerify'];
+}> | null = null;
+
+async function getFirebaseJwtVerifier() {
+  if (!verifierPromise) {
+    verifierPromise = import('jose').then(({ createRemoteJWKSet, jwtVerify }) => ({
+      jwks: createRemoteJWKSet(
+        new URL(
+          'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'
+        )
+      ),
+      jwtVerify,
+    }));
+  }
+  return verifierPromise;
+}
 
 export interface VerifiedFirebaseToken {
   uid: string;
@@ -34,11 +47,12 @@ export interface VerifiedFirebaseToken {
 
 /**
  * Verifies Firebase Authentication ID tokens via Google's official JWKS endpoint
- * using ESM-native `jose` (avoids CJS/ESM `jwks-rsa` issues on serverless runtimes).
+ * using dynamic ESM `import('jose')` for CJS/ESM serverless compatibility.
  */
 export const adminAuth = {
   async verifyIdToken(idToken: string): Promise<VerifiedFirebaseToken> {
-    const { payload } = await jwtVerify(idToken, FIREBASE_JWKS, {
+    const { jwks, jwtVerify } = await getFirebaseJwtVerifier();
+    const { payload } = await jwtVerify(idToken, jwks, {
       algorithms: ['RS256'],
       audience: FIREBASE_PROJECT_ID,
       issuer: `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`,
