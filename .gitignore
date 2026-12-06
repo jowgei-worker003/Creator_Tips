@@ -17,3 +17,6 @@ Telegram/
 .aistudio/
 .vercel/
 
+
+.vercel
+.env*
