@@ -19,14 +19,19 @@ function resolveFirebaseProjectId(): string {
 
 const FIREBASE_PROJECT_ID = resolveFirebaseProjectId();
 
+type JoseModule = typeof import('jose');
+const importEsm = new Function('specifier', 'return import(specifier)') as (
+  specifier: string
+) => Promise<JoseModule>;
+
 let verifierPromise: Promise<{
-  jwks: ReturnType<(typeof import('jose'))['createRemoteJWKSet']>;
-  jwtVerify: (typeof import('jose'))['jwtVerify'];
+  jwks: ReturnType<JoseModule['createRemoteJWKSet']>;
+  jwtVerify: JoseModule['jwtVerify'];
 }> | null = null;
 
 async function getFirebaseJwtVerifier() {
   if (!verifierPromise) {
-    verifierPromise = import('jose').then(({ createRemoteJWKSet, jwtVerify }) => ({
+    verifierPromise = importEsm('jose').then(({ createRemoteJWKSet, jwtVerify }) => ({
       jwks: createRemoteJWKSet(
         new URL(
           'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'
