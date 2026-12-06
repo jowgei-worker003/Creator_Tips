@@ -915,10 +915,12 @@ app.get('/api/payments/verify/:reference', async (req, res) => {
 
     let currentTx = row.tx;
 
-    // If pending on Paystack and server secret key is configured, verify directly with Paystack API
+    // For Paystack, verify directly against Paystack API unless already finalized (succeeded/refunded),
+    // because a supporter may fail or retry 3DS inside Paystack's modal before completing payment.
     if (
       currentTx.providerCode === 'paystack' &&
-      currentTx.status === 'pending' &&
+      currentTx.status !== 'succeeded' &&
+      currentTx.status !== 'refunded' &&
       isPaystackSecretConfigured()
     ) {
       const verification = await verifyPaystackTransaction(currentTx.reference);
