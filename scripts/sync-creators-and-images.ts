@@ -2,7 +2,7 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import { and, eq } from 'drizzle-orm';
-import { db } from '../src/db/index.ts';
+import { db, pool } from '../src/db/index.ts';
 import { creatorImages, creatorProfiles } from '../src/db/schema.ts';
 import {
   cleanupCreatorImageAsset,
@@ -193,10 +193,11 @@ async function main() {
   }
 
   console.log('Creator sync complete.');
-  process.exit(0);
+  await pool.end();
 }
 
-main().catch((err) => {
+main().catch(async (err) => {
   console.error('Creator sync failed:', err);
-  process.exit(1);
+  await pool.end().catch(() => undefined);
+  process.exitCode = 1;
 });
