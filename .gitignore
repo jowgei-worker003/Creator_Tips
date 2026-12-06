@@ -15,4 +15,5 @@ api.env
 Telegram/
 !.env.example
 .aistudio/
+.vercel/
 
