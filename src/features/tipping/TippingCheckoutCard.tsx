@@ -41,6 +41,7 @@ import {
   type InitializePaymentResponse,
 } from '../../services/api.ts';
 import { PayPalHostedCheckoutPanel } from './PayPalHostedCheckoutPanel.tsx';
+import { CardBankIcon, PayPalLogoIcon } from '../../components/PaymentBrandIcons.tsx';
 
 interface TippingCheckoutCardProps {
   data: PublicCreatorPageData;
@@ -728,11 +729,14 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
   return (
     <section
       aria-label={`Send appreciation to ${creator.name}`}
-      className="rounded-2xl border border-[#E5E5E0] bg-white p-5 sm:p-7 space-y-6"
+      className="rounded-3xl border border-[#DDD4C4] bg-[#FFFEFC] p-5 sm:p-8 shadow-[0_24px_60px_-28px_rgba(20,30,24,0.16)] space-y-6"
     >
       {/* Header */}
-      <div className="space-y-1">
-        <h2 className="font-display text-xl sm:text-2xl font-medium tracking-tight text-[#141413]">
+      <div className="space-y-1.5 border-b border-[#EFEAE0] pb-4">
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-[#EBF3EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#1B4332]">
+          <span>Direct Appreciation</span>
+        </div>
+        <h2 className="font-display text-2xl sm:text-[26px] font-medium tracking-tight text-[#141413]">
           {creator.preferredWording || `Send ${creator.name} appreciation`}
         </h2>
         {creator.welcomeMessage && (
@@ -807,7 +811,7 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
                 >
                   Use{' '}
                   {alt.code === 'paystack'
-                    ? 'Card / M-Pesa (Paystack)'
+                    ? 'Card & Bank (Paystack)'
                     : alt.code === 'paypal_hosted'
                       ? 'PayPal Hosted Checkout'
                       : 'PayPal Checkout'}
@@ -1088,21 +1092,22 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
             {providers.map((provider, idx) => {
               const active = selectedProvider === provider.code && !provider.temporarilyUnavailable;
               const isPaused = Boolean(provider.temporarilyUnavailable);
+              const isPayPal = provider.code === 'paypal' || provider.code === 'paypal_hosted';
               const isTrailingOdd =
                 providers.length % 2 === 1 && idx === providers.length - 1;
               const title =
                 provider.code === 'paystack'
-                  ? 'Card, M-Pesa & Bank'
+                  ? 'Card & Bank'
                   : provider.code === 'paypal_hosted'
-                    ? 'PayPal Hosted Checkout'
+                    ? 'PayPal Hosted'
                     : 'PayPal';
               const subtitle = isPaused
-                ? 'Temporarily unavailable during verification'
+                ? 'Temporarily paused during verification'
                 : provider.code === 'paystack'
-                  ? 'Powered by Paystack · USD, EUR, GBP & KES'
+                  ? 'Visa, Mastercard & Bank · USD, EUR, GBP & KES'
                   : provider.code === 'paypal_hosted'
-                    ? `Direct PayPal button & link · ${provider.hostedConfig?.currencyCode || 'USD'}`
-                    : 'Custom amount · USD, EUR & GBP';
+                    ? `Direct PayPal checkout · ${provider.hostedConfig?.currencyCode || 'USD'}`
+                    : 'PayPal Wallet & Card · USD, EUR & GBP';
 
               return (
                 <button
@@ -1114,20 +1119,38 @@ export function TippingCheckoutCard({ data, onNavigate }: TippingCheckoutCardPro
                     if (!isPaused) handleSwitchProvider(provider.code);
                   }}
                   aria-pressed={active}
-                  className={`flex min-h-[54px] flex-col items-start justify-center rounded-xl border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4332] ${
+                  className={`flex min-h-[64px] items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4332] ${
                     isTrailingOdd ? 'sm:col-span-2' : ''
                   } ${
                     isPaused
-                      ? 'cursor-not-allowed border-[#E5E5E0] bg-[#F4F4F2] opacity-65'
+                      ? 'cursor-not-allowed border-[#E4DDD0] bg-[#FAF7F1] opacity-85'
                       : active
-                        ? 'border-[#1B4332] bg-[#1B4332]/6'
-                        : 'border-[#E5E5E0] bg-white hover:border-[#C6C4BC]'
+                        ? 'border-[#1B4332] bg-[#EBF3EE]/70 ring-2 ring-[#1B4332]/15 shadow-2xs'
+                        : 'border-[#DFD7C8] bg-[#FFFEFC] hover:border-[#C6BEB0]'
                   }`}
                 >
-                  <span className="text-xs sm:text-sm font-semibold text-[#141413]">
-                    {title}
-                  </span>
-                  <span className="text-[11px] text-[#57534E]">{subtitle}</span>
+                  {isPayPal ? (
+                    <PayPalLogoIcon className="h-9 w-9" />
+                  ) : (
+                    <CardBankIcon className="h-9 w-9" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs sm:text-sm font-semibold text-[#141413]">
+                        {title}
+                      </span>
+                      {isPaused ? (
+                        <span className="rounded-full border border-[#D97706]/30 bg-[#FEF3C7]/70 px-2 py-0.5 text-[10px] font-semibold text-[#92400E]">
+                          Paused
+                        </span>
+                      ) : active ? (
+                        <span className="rounded-full bg-[#1B4332] px-2 py-0.5 text-[10px] font-semibold text-white">
+                          Active
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-[#57534E] truncate">{subtitle}</p>
+                  </div>
                 </button>
               );
             })}

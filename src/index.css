@@ -7,10 +7,11 @@
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
     --brand-accent: #1B4332;
     --brand-accent-hover: #143326;
-    --surface-canvas: #FAFAF9;
-    --surface-card: #FFFFFF;
-    --surface-subtle: #F4F4F2;
-    --border-hairline: #E5E5E0;
+    --brand-gold: #C6A463;
+    --surface-canvas: #F4EFE6;
+    --surface-card: #FFFEFC;
+    --surface-subtle: #EDE7DC;
+    --border-hairline: #E0D8CA;
     --ink-primary: #141413;
     --ink-secondary: #57534E;
   }
@@ -20,6 +21,14 @@
     background-color: var(--surface-canvas);
     color: var(--ink-primary);
     -webkit-tap-highlight-color: transparent;
+  }
+
+  .editorial-backdrop {
+    background-color: #F4EFE6;
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(27, 67, 50, 0.08) 0%, transparent 42%),
+      radial-gradient(circle at 88% 14%, rgba(198, 164, 99, 0.14) 0%, transparent 40%),
+      radial-gradient(circle at 50% 95%, rgba(27, 67, 50, 0.04) 0%, transparent 50%);
   }
 
   h1, h2, h3, .font-display {

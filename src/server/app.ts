@@ -412,7 +412,7 @@ app.post('/api/payments/initialize', async (req, res) => {
     ) {
       return res.status(503).json({
         error:
-          'PayPal checkout is temporarily unavailable while verification is being completed. Please use Card, M-Pesa & Bank (Paystack).',
+          'PayPal checkout is temporarily unavailable while verification is being completed. Please use Card & Bank Payments.',
       });
     }
 

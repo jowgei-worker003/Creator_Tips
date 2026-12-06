@@ -130,7 +130,7 @@ async function seedCategories(): Promise<Map<string, number>> {
 
 async function seedPaymentProvidersAndCurrencies() {
   const pausedReason =
-    'PayPal checkout is temporarily unavailable while verification is being completed. Please use Card, M-Pesa & Bank (Paystack).';
+    'PayPal checkout is temporarily unavailable while verification is being completed. Please use Card & Bank Payments.';
 
   const providers = [
     {

@@ -281,7 +281,7 @@ export async function getPublicCreatorBySlug(slug: string) {
         const unavailableReason = temporarilyUnavailable
           ? (typeof p.publicConfigJson?.unavailableReason === 'string' &&
               p.publicConfigJson.unavailableReason.trim()) ||
-            'PayPal checkout is temporarily unavailable while verification is being completed. Please use Card, M-Pesa & Bank (Paystack).'
+            'PayPal checkout is temporarily unavailable while verification is being completed. Please use Card & Bank Payments.'
           : undefined;
 
         if (p.code === 'paypal_hosted') {
