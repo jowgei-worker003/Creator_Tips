@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { initializeApp, getApps } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 function resolveFirebaseProjectId(): string {
   if (process.env.FIREBASE_PROJECT_ID) {
@@ -19,10 +18,47 @@ function resolveFirebaseProjectId(): string {
   return 'starlit-citadel-9h7sp';
 }
 
-if (!getApps().length) {
-  initializeApp({
-    projectId: resolveFirebaseProjectId(),
-  });
+const FIREBASE_PROJECT_ID = resolveFirebaseProjectId();
+const FIREBASE_JWKS = createRemoteJWKSet(
+  new URL(
+    'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'
+  )
+);
+
+export interface VerifiedFirebaseToken {
+  uid: string;
+  email?: string;
+  name?: string;
+  picture?: string;
 }
 
-export const adminAuth = getAuth();
+/**
+ * Verifies Firebase Authentication ID tokens via Google's official JWKS endpoint
+ * using ESM-native `jose` (avoids CJS/ESM `jwks-rsa` issues on serverless runtimes).
+ */
+export const adminAuth = {
+  async verifyIdToken(idToken: string): Promise<VerifiedFirebaseToken> {
+    const { payload } = await jwtVerify(idToken, FIREBASE_JWKS, {
+      algorithms: ['RS256'],
+      audience: FIREBASE_PROJECT_ID,
+      issuer: `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`,
+    });
+
+    if (typeof payload.sub !== 'string' || !payload.sub.trim() || payload.sub.length > 128) {
+      throw new Error('Invalid Firebase ID token subject.');
+    }
+
+    const authTime = typeof payload.auth_time === 'number' ? payload.auth_time : undefined;
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    if (authTime !== undefined && authTime > nowSeconds + 300) {
+      throw new Error('Firebase ID token auth_time is in the future.');
+    }
+
+    return {
+      uid: payload.sub,
+      email: typeof payload.email === 'string' ? payload.email : undefined,
+      name: typeof payload.name === 'string' ? payload.name : undefined,
+      picture: typeof payload.picture === 'string' ? payload.picture : undefined,
+    };
+  },
+};
