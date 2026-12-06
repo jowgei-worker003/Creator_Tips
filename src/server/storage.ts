@@ -1,10 +1,24 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
-export const UPLOADS_ROOT = path.resolve(process.cwd(), 'uploads');
-export const CREATOR_UPLOADS_DIR = path.resolve(UPLOADS_ROOT, 'creators');
+function resolveUploadsRoot(): string {
+  const preferTmp = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+  const candidate = preferTmp
+    ? path.resolve(os.tmpdir(), 'gratilo-uploads')
+    : path.resolve(process.cwd(), 'uploads');
+  try {
+    fs.mkdirSync(path.resolve(candidate, 'creators'), { recursive: true });
+    return candidate;
+  } catch {
+    const fallback = path.resolve(os.tmpdir(), 'gratilo-uploads');
+    fs.mkdirSync(path.resolve(fallback, 'creators'), { recursive: true });
+    return fallback;
+  }
+}
 
-fs.mkdirSync(CREATOR_UPLOADS_DIR, { recursive: true });
+export const UPLOADS_ROOT = resolveUploadsRoot();
+export const CREATOR_UPLOADS_DIR = path.resolve(UPLOADS_ROOT, 'creators');
 
 export interface StoredImageResult {
   url: string;

@@ -1,0 +1,13 @@
+node_modules/
+dist/
+uploads/
+CREATORS/
+creators/
+Telegram/
+.aistudio/
+api.env
+*.env
+.env*
+!.env.example
+gratilo.zip
+*.log

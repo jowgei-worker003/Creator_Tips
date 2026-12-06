@@ -137,7 +137,7 @@ const cliPort = parseCliArg('--port');
 const cliHost = parseCliArg('--host');
 const PORT = Number(cliPort || process.env.PORT || 3000);
 const HOST = cliHost || process.env.HOST || '0.0.0.0';
-const isProduction = process.env.NODE_ENV === 'production';
+const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
 
 const app = express();
 app.disable('x-powered-by');
